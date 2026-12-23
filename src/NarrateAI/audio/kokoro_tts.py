@@ -3,7 +3,6 @@ import time
 from typing import Optional, List, Callable
 import re
 import soundfile as sf
-from pydub import AudioSegment
 from kokoro import KPipeline
 import utils.json_handler as jh
 from loguru import logger
@@ -69,6 +68,14 @@ class Kokoro_TTS:
         except Exception as e:
             logger.critical(f'Fatal: Failed to initialize KokoroTTS pipeline: {e}', exc_info=True)
             raise RuntimeError(f"TTS Pipeline initialization failed: {e}") from e
+
+    def _free_output_path(self, base_file_name: str) -> str:
+        path = os.path.join(OUTPUTS_DIR, f'{base_file_name}.{self.output_format}')
+        number = 2
+        while os.path.exists(path):
+            path = os.path.join(OUTPUTS_DIR, f'{base_file_name} {number}.{self.output_format}')
+            number += 1
+        return path
 
     def process_audio(self, input_text: str, base_file_name: str, progress_callback: Optional[Callable[[int, int, str], None]] = None) -> Optional[str]:
         base_file_name = os.path.basename(base_file_name)
@@ -136,27 +143,16 @@ class Kokoro_TTS:
 
             logger.info(f"Generated {len(audio_output_paths)} audio chunks for '{base_file_name}'.")
 
-            # Combine audio chunks
-            combined_audio = AudioSegment.empty()
+            final_output_path = self._free_output_path(base_file_name)
             num_chunks_to_combine = len(audio_output_paths)
-            for idx, path in enumerate(audio_output_paths):
-                if progress_callback:
-                    progress_callback(idx + 1, num_chunks_to_combine, f"Combining chunk {idx + 1}/{num_chunks_to_combine}")
-                try:
-                    segment = AudioSegment.from_wav(path)
-                    combined_audio += segment
-                except Exception as e: 
-                    logger.error(f"Error loading audio chunk '{path}' for '{base_file_name}': {e}. Skipping chunk.", exc_info=True)
-                    continue # Skip problematic chunk
+            # Written chunk by chunk, a whole book doesn't fit in memory
+            with sf.SoundFile(final_output_path, 'w', self.sample_rate, 1) as output_file:
+                for idx, path in enumerate(audio_output_paths):
+                    if progress_callback:
+                        progress_callback(idx + 1, num_chunks_to_combine, f"Combining chunk {idx + 1}/{num_chunks_to_combine}")
+                    audio_data, _ = sf.read(path)
+                    output_file.write(audio_data)
 
-            if len(combined_audio) == 0: # All chunks failed or were unsuitable
-                logger.error(f"Combined audio for '{base_file_name}' is empty. All chunks might have failed processing or were unsuitable.")
-                return None
-
-            final_output_filename = f'{base_file_name}.{self.output_format}' # self.output_format is 'wav'
-            final_output_path = os.path.join(OUTPUTS_DIR, final_output_filename)
-            
-            combined_audio.export(final_output_path, format=self.output_format)
             logger.info(f"Audiobook '{final_output_path}' generated successfully for '{base_file_name}'.")
             return final_output_path
 
