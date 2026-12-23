@@ -13,6 +13,8 @@ from loguru import logger
 
 # Seconds of audio, less than this says little about the speed
 MEASURED_AUDIO = 300
+# What books from before it was a setting were made with
+OLD_LOUDNESS = 0.1
 
 @dataclass
 class Job:
@@ -83,8 +85,7 @@ class Studio:
 
     def _narrate(self, book: Audiobook, job: Job) -> None:
         details = book.details
-        # Books from before this was a setting don't have it
-        loudness = details.get('loudness', self.config.get('narration.loudness'))
+        loudness = details.get('loudness', OLD_LOUDNESS)
         missing = book.missing_parts()
         first = missing[0] if missing else None
         for part in missing:

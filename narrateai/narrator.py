@@ -21,6 +21,8 @@ SILENCE = 0.01
 EDGE = int(0.03 * SAMPLE_RATE)
 # Room left for the loudest word
 PEAK = 0.9
+# Only what is louder than this gets pressed down when a word goes over the peak
+KNEE = 0.6
 
 class Narrator:
     def __init__(self, config: Config):
@@ -76,7 +78,8 @@ class Narrator:
         audio = []
         for text, pause in pieces:
             audio += [self.speak(text, language, voice, speed), np.zeros(int(pause * SAMPLE_RATE), np.float32)]
-        return even_volume(np.concatenate(audio), loudness)
+        # A file without any sound in it can't be opened
+        return even_volume(np.concatenate(audio + [np.zeros(1, np.float32)]), loudness)
 
 def mix_voices(voice: str, other: str, amount: int) -> str:
     return f'{voice}+{other}*{amount}' if other and other != voice else voice
@@ -86,7 +89,7 @@ def _load_voice(pipeline: KPipeline, voice: str) -> torch.Tensor:
     if not rest:
         return pipeline.load_voice(first)
     other, amount = rest.split('*')
-    return torch.lerp(pipeline.load_voice(first), pipeline.load_voice(other), int(amount) / 100)
+    return torch.lerp(pipeline.load_voice(first), pipeline.load_voice(other), float(amount) / 100)
 
 def _trim(audio: np.ndarray) -> np.ndarray:
     loud = np.flatnonzero(np.abs(audio) > SILENCE)
@@ -97,4 +100,10 @@ def even_volume(audio: np.ndarray, loudness: float) -> np.ndarray:
     loud = audio[np.abs(audio) > SILENCE]
     if not len(loud):
         return audio
-    return audio * min(loudness / np.sqrt(np.mean(loud ** 2)), PEAK / np.abs(audio).max())
+    audio = audio * (loudness / np.sqrt(np.mean(loud ** 2)))
+    level = np.abs(audio)
+    if level.max() <= PEAK:
+        return audio
+    # Making the whole part quieter for one loud word would be heard
+    pressed = KNEE + (PEAK - KNEE) * np.tanh((level - KNEE) / (PEAK - KNEE))
+    return np.where(level > KNEE, np.sign(audio) * pressed, audio)
