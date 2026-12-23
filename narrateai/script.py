@@ -19,6 +19,10 @@ NUMBERED = r'(?i:chapter|part|book|act|volume|capítulo|parte|libro|chapitre|par
 ROMAN_NUMBER = re.compile(rf'(?:(?m:^)({NUMBERED})(?=[IVX]\b|[IVXLC]{{2}})({ROMAN})(?=\s*(?:[.,:(—–-]|(?m:$))|\s+[A-ZÀ-ÖØ-Þ])|\b({NUMBERED})(?=[VX]\b|[IVXLC]{{2}})({ROMAN})(?!\w))')
 ROMAN_DIGITS = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100}
 # Kokoro spells out names in capitals, real short forms are nearly all under five letters
+ROUND_BRACKETS = re.compile(r'[^\S\n]*[(（][^()（）\n]*[)）]')
+SQUARE_BRACKETS = re.compile(r'[^\S\n]*[\[【][^\[\]【】\n]*[\]】]')
+# A part's name can stand above the chapter's
+LINES_ABOVE_TITLE = 3
 CAPITALS = re.compile(r'\b(?=\w*[AEIOUY])[A-ZÀ-ÖØ-Þ]{5,}\b')
 
 # What to say and the seconds of silence after it
@@ -35,6 +39,36 @@ def write_script(text: str, language: str, pauses: Dict[str, float], words: Word
         parts[-1].append(piece)
         length += len(piece[0])
     return parts
+
+def leave_out(text: str, title: str, reading: Dict[str, bool]) -> str:
+    if not reading['titles']:
+        text = _without_title(text, title)
+    if not reading['round_brackets']:
+        text = _without(ROUND_BRACKETS, text)
+    return text if reading['square_brackets'] else _without(SQUARE_BRACKETS, text)
+
+def _without(brackets: re.Pattern, text: str) -> str:
+    # From the inside out, there can be brackets in brackets
+    found = 1
+    while found:
+        text, found = brackets.subn('', text)
+    return text
+
+def _without_title(text: str, title: str) -> str:
+    lines = [line for line in text.split('\n') if line.strip()]
+    for start in range(min(LINES_ABOVE_TITLE + 1, len(lines))):
+        left = _letters(title)
+        # The number and the name are often on lines of their own
+        for number, line in enumerate(lines[start:], start + 1):
+            if not left or not _letters(line) or not left.startswith(_letters(line)):
+                break
+            left = left[len(_letters(line)):]
+            if not left:
+                return '\n'.join(lines[:start] + lines[number:])
+    return text
+
+def _letters(text: str) -> str:
+    return re.sub(r'\W', '', text).casefold()
 
 def _readable(text: str) -> str:
     text = ROMAN_NUMBER.sub(lambda found: f'{found.group(1) or found.group(3)}{_roman_value(found.group(2) or found.group(4))}', text)

@@ -10,6 +10,9 @@ let part = 0;
 let isWaiting = false;
 let isSeeking = false;
 let savedAt = 0;
+let sleepAt = 0;
+// Only after a pause, someone who picked a place wants exactly that one
+let isResuming = false;
 
 const find = (name) => element.querySelector(`[data-name="${name}"]`);
 const parts = () => book.chapters[chapter].parts;
@@ -33,6 +36,12 @@ function show() {
     find('cover').hidden = !book.cover;
     if (book.cover && find('cover').getAttribute('src') !== book.cover) find('cover').src = book.cover;
     find('speed').value = String(audio.defaultPlaybackRate);
+    find('volume').value = audio.volume;
+    for (const [name, sign] of [['back', '−'], ['forward', '+']]) {
+        const button = element.querySelector(`[data-do="${name}"]`);
+        button.textContent = `${sign}${props.options[name]} s`;
+        button.setAttribute('aria-label', `${name === 'back' ? 'Back' : 'Forward'} ${props.options[name]} seconds`);
+    }
     showChapters();
     showTime();
 }
@@ -76,6 +85,7 @@ function showTime() {
 function goTo(newChapter, newPart, seconds, isPlaying) {
     chapter = newChapter;
     part = newPart;
+    isResuming = false;
     const item = parts()[part];
     isWaiting = !item && isPlaying;
     if (!item) {
@@ -91,7 +101,16 @@ function goTo(newChapter, newPart, seconds, isPlaying) {
     showTime();
 }
 
+function stopSleepTimer() {
+    sleepAt = 0;
+    find('sleep').value = '';
+}
+
 function play() {
+    // Ran out during a pause, whoever plays again is awake
+    if (sleepAt && Date.now() > sleepAt) stopSleepTimer();
+    if (isResuming && props.options.rewind) seek(chapterTime() - props.options.rewind);
+    isResuming = false;
     audio.play().catch((error) => {
         // Going to another part before this one loaded, nothing is wrong
         if (error.name !== 'AbortError') find('now').textContent = "The browser can't play this part.";
@@ -140,6 +159,7 @@ async function load(id) {
     if (id !== bookId) return;
     book = loaded;
     if (book) goTo(book.place.chapter, book.place.part, book.place.seconds, false);
+    isResuming = true;
     show();
 }
 
@@ -168,8 +188,8 @@ const actions = {
         else isWaiting = true;
         showTime();
     },
-    back: () => seek(chapterTime() - 15),
-    forward: () => seek(chapterTime() + 30),
+    back: () => seek(chapterTime() - props.options.back),
+    forward: () => seek(chapterTime() + props.options.forward),
     previous: () => goTo(chapterTime() > 5 || !chapter ? chapter : chapter - 1, 0, 0, !audio.paused || isWaiting),
     next: () => chapter + 1 < book.chapters.length && goTo(chapter + 1, 0, 0, !audio.paused || isWaiting),
 };
@@ -181,6 +201,10 @@ element.addEventListener('click', (event) => {
     else if (button.dataset.chapter) goTo(Number(button.dataset.chapter), 0, 0, true);
 });
 element.addEventListener('input', (event) => {
+    if (event.target.dataset.name === 'volume') {
+        audio.volume = Number(event.target.value);
+        localStorage.setItem('narrateai-volume', event.target.value);
+    }
     if (event.target.dataset.name !== 'seek') return;
     isSeeking = true;
     find('time').textContent = clock(event.target.value);
@@ -192,21 +216,42 @@ element.addEventListener('change', (event) => {
     } else if (event.target.dataset.name === 'speed') {
         audio.playbackRate = audio.defaultPlaybackRate = Number(event.target.value);
         localStorage.setItem('narrateai-speed', event.target.value);
+    } else if (event.target.dataset.name === 'sleep') {
+        sleepAt = Number(event.target.value) ? Date.now() + Number(event.target.value) * 60000 : 0;
     }
 });
-audio.addEventListener('ended', () => playNext(true));
+audio.addEventListener('ended', () => {
+    const isLast = part + 1 >= book.chapters[chapter].count;
+    const isSleeping = isLast && find('sleep').value === 'chapter';
+    if (isSleeping) find('sleep').value = '';
+    playNext(!isLast || props.options.next_chapter && !isSleeping);
+});
 audio.addEventListener('play', showTime);
-audio.addEventListener('pause', () => { save(); if (book) showTime(); });
+audio.addEventListener('pause', () => { isResuming = true; save(); if (book) showTime(); });
 audio.addEventListener('timeupdate', () => {
     if (!book) return;
     showTime();
+    if (sleepAt && Date.now() > sleepAt) {
+        stopSleepTimer();
+        audio.pause();
+    }
     if (!audio.paused && Date.now() - savedAt > SAVE_SECONDS * 1000) save();
+});
+document.addEventListener('keydown', (event) => {
+    const action = { ' ': 'play', ArrowLeft: 'back', ArrowRight: 'forward' }[event.key];
+    // The player is on the page but not on the screen in the other tabs
+    if (!action || !book || !element.offsetParent || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target.closest('input, textarea, select, [role="tab"], [role="listbox"]') || (action === 'play' && event.target.closest('button, a'))) return;
+    event.preventDefault();
+    actions[action]();
 });
 if ('mediaSession' in navigator) {
     const keys = { play: 'play', pause: 'play', seekbackward: 'back', seekforward: 'forward', previoustrack: 'previous', nexttrack: 'next' };
     for (const [key, action] of Object.entries(keys)) navigator.mediaSession.setActionHandler(key, () => book && actions[action]());
 }
 audio.defaultPlaybackRate = Number(localStorage.getItem('narrateai-speed')) || 1;
+audio.volume = Number(localStorage.getItem('narrateai-volume') ?? 1);
 const timer = setInterval(refresh, REFRESH_SECONDS * 1000);
 watch('value', () => { load(props.value); show(); });
+watch('options', show);
 load(props.value);

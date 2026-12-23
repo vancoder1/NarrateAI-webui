@@ -13,6 +13,8 @@ from loguru import logger
 
 # Seconds of audio, less than this says little about the speed
 MEASURED_AUDIO = 300
+# What books from before it was a setting were made with
+OLD_LOUDNESS = 0.1
 
 @dataclass
 class Job:
@@ -67,7 +69,7 @@ class Studio:
             self._narrate(book, job)
             if not self.stopping.is_set():
                 job.is_exporting = True
-                self.library.save_files(book.id, export_book(book, job.kind, self.config.get('paths.outputs'), self._show_export))
+                self.library.save_files(book.id, export_book(book, job.kind, self.config.get('paths.outputs'), self.config.get('files'), self._show_export))
                 logger.info('The audiobook is done')
         except _Stopped:
             pass
@@ -76,11 +78,14 @@ class Studio:
             logger.exception('Failed to make the audiobook')
             self.error, self.failed_id = str(e), book.id
         finally:
+            if self.config.get('narration.free_card'):
+                self.narrator.forget()
             self.finished_jobs += 1
             self.job = None
 
     def _narrate(self, book: Audiobook, job: Job) -> None:
         details = book.details
+        loudness = details.get('loudness', OLD_LOUDNESS)
         missing = book.missing_parts()
         first = missing[0] if missing else None
         for part in missing:
@@ -88,7 +93,7 @@ class Studio:
                 return
             started = time.monotonic()
             pieces = book.chapters[part[0]]['parts'][part[1]]
-            book.save_part(part, self.narrator.narrate(pieces, details['language'], details['voice'], details['speed']))
+            book.save_part(part, self.narrator.narrate(pieces, details['language'], details['voice'], details['speed'], loudness))
             length = book.text_length([part])
             job.done += length
             # The first part waits for the model to load, so it doesn't count

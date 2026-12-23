@@ -11,18 +11,35 @@
     <div class="player-times"><span data-name="time"></span><span data-name="length"></span></div>
     <div class="player-buttons">
         <button type="button" data-do="previous" aria-label="Previous chapter">⏮&#xFE0E;</button>
-        <button type="button" data-do="back" aria-label="Back 15 seconds">−15 s</button>
+        <button type="button" data-do="back"></button>
         <button type="button" data-do="play" class="player-play">Play</button>
-        <button type="button" data-do="forward" aria-label="Forward 30 seconds">+30 s</button>
+        <button type="button" data-do="forward"></button>
         <button type="button" data-do="next" aria-label="Next chapter">⏭&#xFE0E;</button>
-        <select data-name="speed" aria-label="Listening speed">
+    </div>
+    <div class="player-extras">
+        <label>Speed <select data-name="speed" aria-label="Listening speed">
+            <option value="0.5">0.5×</option>
             <option value="0.75">0.75×</option>
+            <option value="0.9">0.9×</option>
             <option value="1">1×</option>
+            <option value="1.1">1.1×</option>
             <option value="1.25">1.25×</option>
             <option value="1.5">1.5×</option>
             <option value="1.75">1.75×</option>
             <option value="2">2×</option>
-        </select>
+            <option value="2.5">2.5×</option>
+            <option value="3">3×</option>
+        </select></label>
+        <label>Volume <input data-name="volume" type="range" min="0" max="1" step="0.05" value="1"></label>
+        <label>Sleep <select data-name="sleep" aria-label="Stop playing">
+            <option value="">never</option>
+            <option value="10">in 10 min</option>
+            <option value="20">in 20 min</option>
+            <option value="30">in 30 min</option>
+            <option value="45">in 45 min</option>
+            <option value="60">in an hour</option>
+            <option value="chapter">after this chapter</option>
+        </select></label>
     </div>
     <ol data-name="chapters"></ol>
 </section>
