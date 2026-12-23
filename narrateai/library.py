@@ -51,6 +51,10 @@ class Audiobook:
         # A part with its real name is always whole, that's how carrying on knows what's left
         replace_file(f'{path}.tmp', path)
 
+    def save_format(self, kind: str) -> None:
+        self.details['format'] = kind
+        write_json(os.path.join(self.folder, 'book.json'), self.details)
+
     def seconds(self, part: PartId) -> float:
         return _seconds(self.part_path(part))
 
@@ -78,7 +82,7 @@ class Library:
             raise NarrateError("This book isn't in the library anymore.")
         return Audiobook(os.path.join(self.folder, book_id))
 
-    def add(self, book: Book, language: str, voice: str, speed: float, words: Words) -> Audiobook:
+    def add(self, book: Book, language: str, voice: str, speed: float, words: Words, kind: str) -> Audiobook:
         # The book's own words win over the ones for all books
         words = self.config.get('words') + words
         chapters = [{'title': chapter.title, 'parts': write_script(chapter.text, language, self.config.get('narration.pauses'), words)}
@@ -96,12 +100,14 @@ class Library:
                 f.write(book.cover)
         write_json(os.path.join(f'{folder}.tmp', 'book.json'), {
             'title': book.title, 'author': book.author, 'added': time.time(),
-            'language': language, 'voice': voice, 'speed': speed, 'chapters': chapters})
+            'language': language, 'voice': voice, 'speed': speed, 'format': kind, 'chapters': chapters})
         replace_file(f'{folder}.tmp', folder)
         return Audiobook(folder)
 
     def delete(self, book_id: str) -> None:
         shutil.rmtree(self.get(book_id).folder)
+        # The next book can get the same folder
+        _seconds.cache_clear()
 
     def place(self, book_id: str) -> Dict[str, float]:
         return self._state(book_id).get('place', START)
@@ -133,9 +139,9 @@ def _seconds(path: str) -> float:
     return sf.info(path).duration
 
 def safe_name(title: str) -> str:
-    name = re.sub(r'[^\w\- ,()\']+', ' ', title)
+    name = re.sub(r'[<>:"/\\|?*.\x00-\x1f\x7f]+', ' ', title)
     # Windows drops dots and spaces at the end by itself
-    name = ' '.join(name.split())[:80].strip(' .') or 'Book'
+    name = ' '.join(name.split())[:60].strip(' .') or 'Book'
     is_reserved = re.fullmatch(r'(?i)con|prn|aux|nul|com\d|lpt\d', name)
     return f'{name} book' if is_reserved else name
 

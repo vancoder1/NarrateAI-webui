@@ -15,7 +15,7 @@ const find = (name) => element.querySelector(`[data-name="${name}"]`);
 const parts = () => book.chapters[chapter].parts;
 const sum = (list) => list.reduce((total, item) => total + item.seconds, 0);
 const isMade = (item) => item.parts.length === item.count;
-const chapterTime = () => sum(parts().slice(0, part)) + audio.currentTime;
+const chapterTime = () => sum(parts().slice(0, part)) + (parts()[part] ? audio.currentTime : 0);
 
 function clock(seconds) {
     const total = Math.max(0, Math.floor(seconds));
@@ -112,11 +112,11 @@ function seek(seconds) {
         if (left < length) return goTo(chapter, number, left, isPlaying);
         left -= length;
     }
-    playNext(isPlaying);
+    playNext(isPlaying, parts().length - 1);
 }
 
-function playNext(isPlaying) {
-    if (part + 1 < book.chapters[chapter].count && !isMade(book.chapters[chapter])) return goTo(chapter, parts().length, 0, isPlaying);
+function playNext(isPlaying, last = part) {
+    if (last + 1 < book.chapters[chapter].count) return goTo(chapter, last + 1, 0, isPlaying);
     if (chapter + 1 < book.chapters.length) return goTo(chapter + 1, 0, 0, isPlaying);
     audio.pause();
     showTime();

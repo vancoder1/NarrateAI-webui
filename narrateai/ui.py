@@ -3,7 +3,7 @@ import dataclasses
 import functools
 import html
 import os
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 from urllib.parse import quote
 
 import gradio as gr
@@ -65,7 +65,7 @@ class App:
             open_id = gr.State('')
             with gr.Tabs() as tabs:
                 with gr.Tab('New audiobook', id=NEW_TAB):
-                    make_button, make_inputs = self._build_new_tab()
+                    make_button, make_inputs = self._build_new_tab(ui)
                 with gr.Tab('Library', id=LIBRARY_TAB) as library_tab:
                     shown = self._build_library_tab(ui, open_id, library_tab)
                 with gr.Tab('Settings'):
@@ -73,7 +73,7 @@ class App:
             make_button.click(show_errors(self.make), make_inputs, [tabs, open_id]).success(show_errors(self.show_library), open_id, shown)
         return ui
 
-    def _build_new_tab(self) -> Tuple[gr.Button, List[gr.components.Component]]:
+    def _build_new_tab(self, ui: gr.Blocks) -> Tuple[gr.Button, List[gr.components.Component]]:
         narration = self.config.get('narration')
         file = gr.File(label='Your book', file_types=list(READERS), type='filepath', height=140)
         book, fixing = gr.State(), gr.State(0)
@@ -96,12 +96,14 @@ class App:
                 text = gr.Textbox(label='What gets read', info=r'Fix or delete anything. A line with \*\*\* is a long pause.', lines=12, max_lines=12)
             with gr.Accordion('How to say names and words', open=False):
                 gr.Markdown('Only for this book. The ones for every book are in Settings.', elem_classes='hint')
-                words = _words_box([])
+                words = _words_box('')
                 hear_words_button = gr.Button('Hear them')
             kind = gr.Radio([(FORMATS[name], name) for name in FORMATS], value=narration['format'], label='File')
             guess = gr.Markdown(elem_classes='hint')
             make_button = gr.Button('Make the audiobook', variant='primary')
 
+        # The page can be opened again long after the program started
+        ui.load(self.last_choices, None, [language, voice, speed, kind], show_progress='hidden')
         opened = [book, fixing, form, cover, title, author, language, voice, chapters, chapter, text, words, sample]
         file.upload(show_errors(self.open_file), [file, language, voice], opened)
         file.clear(lambda: gr.Column(visible=False), None, form)
@@ -130,7 +132,7 @@ class App:
         with gr.Row(visible=False) as unfinished:
             carry_on_button = gr.Button('Carry on', variant='primary')
         with gr.Column(visible=False) as details:
-            files = gr.File(label='Files', file_count='multiple', interactive=False)
+            files = gr.HTML()
             with gr.Row(equal_height=True):
                 kind = gr.Dropdown([(FORMATS[name], name) for name in FORMATS], value=self.config.get('narration.format'), label='File', scale=2)
                 file_button = gr.Button('Make this file', scale=1, elem_classes='beside')
@@ -139,24 +141,31 @@ class App:
                 sure_button = gr.Button('Yes, delete it for good', variant='stop', visible=False)
                 keep_button = gr.Button('Keep it', visible=False)
 
-        progress = [status, making, unfinished, details, file_button, files]
-        shown = [shelf, player] + progress
+        progress = [status, making, unfinished, details, file_button]
+        shown = [shelf, player, files, kind] + progress
         asking = [delete_button, sure_button, keep_button]
-        shelf.open(self.pick_book, None, open_id).then(show_errors(self.show_library), open_id, shown).then(self.stop_asking, None, asking)
+        shelf.open(self.pick_book, None, open_id).then(show_errors(self.show_library), open_id, shown)
+        # Or the yes would be for another book than the one it was asked about
+        open_id.change(self.stop_asking, None, asking, show_progress='hidden')
         gr.on([ui.load, tab.select], show_errors(self.show_library), open_id, shown, show_progress='hidden')
         gr.on([carry_on_button.click, file_button.click], show_errors(self.carry_on), [open_id, kind], None).then(self.show_progress, open_id, progress)
         stop_button.click(self.stop, None, status)
         delete_button.click(lambda: (gr.Button(visible=False), gr.Button(visible=True), gr.Button(visible=True)), None, asking)
         keep_button.click(self.stop_asking, None, asking)
-        sure_button.click(show_errors(self.delete), open_id, open_id).then(self.stop_asking, None, asking).then(show_errors(self.show_library), open_id, shown)
+        sure_button.click(show_errors(self.delete), open_id, open_id).then(show_errors(self.show_library), open_id, shown)
         gr.Timer(STATUS_SECONDS).tick(self.keep_up, [open_id, seen], shown + [seen], show_progress='hidden')
         return shown
 
     def _build_settings_tab(self) -> None:
         gr.Markdown('How to say names and words in every book. A word in small letters also counts with a capital.', elem_classes='hint')
-        words = _words_box(self.config.get('words'))
-        device = gr.Radio(DEVICES, value=self.config.get('narration.device'), label='Run on')
+        words = _words_box(lambda: _write_words(self.config.get('words')))
+        device = gr.Radio(DEVICES, value=lambda: self.config.get('narration.device'), label='Run on')
         gr.Button('Save settings', variant='primary').click(show_errors(self.save_settings), [words, device], None)
+
+    def last_choices(self) -> Tuple[str, gr.Dropdown, float, str]:
+        narration = self.config.get('narration')
+        voice = gr.Dropdown(choices=self._voices(narration['language']), value=narration['voice'])
+        return narration['language'], voice, narration['speed'], narration['format']
 
     def open_file(self, path: str, language: str, voice: str) -> List[Any]:
         book = read_book(path)
@@ -218,7 +227,7 @@ class App:
         book = dataclasses.replace(book, title=title.strip() or book.title, author=author.strip(), chapters=picked)
         for key, value in {'language': language, 'voice': voice, 'speed': speed, 'format': kind}.items():
             self.config.set(f'narration.{key}', value)
-        audiobook = self.library.add(book, language, voice, speed, _read_words(words))
+        audiobook = self.library.add(book, language, voice, speed, _read_words(words), kind)
         if self.studio.job:
             gr.Info(f"It's in the library. Press Carry on there when {html.escape(self.studio.job.title)} is done.")
         else:
@@ -231,20 +240,33 @@ class App:
     def show_library(self, book_id: str) -> List[Any]:
         books = self.library.books()
         if not books:
-            return ['<p>Nothing here yet. Make your first audiobook in the other tab.</p>', ''] + self.show_progress('')
+            return ['<p>Nothing here yet. Make your first audiobook in the other tab.</p>', '', '', gr.skip()] + self.show_progress('')
         cards = ''.join(self._card(book, book.id == book_id) for book in books)
-        return [f'<div class="shelf">{cards}</div>', book_id] + self.show_progress(book_id)
+        return [f'<div class="shelf">{cards}</div>', book_id, self._file_links(book_id), self._book_format(books, book_id)] + self.show_progress(book_id)
 
+    def _book_format(self, books: List[Audiobook], book_id: str) -> Any:
+        return next((book.details['format'] for book in books if book.id == book_id), gr.skip())
+
+    def _file_links(self, book_id: str) -> str:
+        # Links and not gr.File, it reads the whole audiobook every time it shows one
+        try:
+            files = self.library.files(book_id) if book_id else []
+        except NarrateError:
+            return ''
+        links = ''.join(f'<li><a href="{file_url(path)}" download>{html.escape(os.path.basename(path))}</a></li>' for path in files)
+        return f'<ul class="files">{links}</ul>' if links else ''
     def keep_up(self, book_id: str, seen: Any) -> List[Any]:
         now = [bool(self.studio.job), self.studio.finished_jobs]
-        # The covers only change when a book starts or ends, reading the whole library every time would be slow
+        # Reading the whole library every time is slow, it only changes when a book starts or ends
         if now != seen:
-            return self.show_library(book_id) + [now]
-        return [gr.skip(), gr.skip()] + self.show_progress(book_id) + [now]
+            shelf, player, files, _, *progress = self.show_library(book_id)
+            # The format stays as it is, it can be picked but not used yet
+            return [shelf, player, files, gr.skip(), *progress, now]
+        return [gr.skip()] * 4 + self.show_progress(book_id) + [now]
 
     def _card(self, book: Audiobook, is_open: bool) -> str:
         title = html.escape(book.title)
-        cover = f'<img src="{file_url(book.cover_path())}" alt="">' if book.cover_path() else f'<span class="no-cover">{title}</span>'
+        cover = f'<img src="{_book_url(book, book.cover_path())}" alt="">' if book.cover_path() else f'<span class="no-cover">{title}</span>'
         missing = book.missing_parts()
         made = '<small>Not finished</small>' if missing else ''
         return (f'<button type="button" data-book="{html.escape(book.id)}" aria-current="{str(is_open).lower()}">'
@@ -258,11 +280,11 @@ class App:
         except NarrateError:
             book = None
         if not book:
-            return [self._status(None), gr.Row(visible=bool(job)), gr.Row(visible=False), gr.Column(visible=False), gr.Button(), None]
+            return [self._status(None), gr.Row(visible=bool(job)), gr.Row(visible=False), gr.Column(visible=False), gr.Button()]
         is_finished = not book.missing_parts()
         return [
             self._status(book), gr.Row(visible=bool(job)), gr.Row(visible=not is_finished and not job), gr.Column(visible=not is_making),
-            gr.Button(interactive=is_finished and not job), self.library.files(book.id),
+            gr.Button(interactive=is_finished and not job),
         ]
 
     def _status(self, book: Optional[Audiobook]) -> str:
@@ -284,6 +306,7 @@ class App:
 
     def carry_on(self, book_id: str, kind: str) -> None:
         self.studio.start(book_id, kind)
+        self.library.get(book_id).save_format(kind)
 
     def stop(self) -> str:
         self.studio.stop()
@@ -315,9 +338,9 @@ class App:
         for number, chapter in enumerate(book.chapters):
             made = [(number, part) for part in range(len(chapter['parts'])) if (number, part) not in missing]
             chapters.append({'title': chapter['title'], 'count': len(chapter['parts']),
-                             'parts': [{'url': file_url(book.part_path(part)), 'seconds': book.seconds(part)} for part in made]})
+                             'parts': [{'url': _book_url(book, book.part_path(part)), 'seconds': book.seconds(part)} for part in made]})
         cover = book.cover_path()
-        return {'title': book.title, 'author': book.author, 'cover': file_url(cover) if cover else '', 'chapters': chapters,
+        return {'title': book.title, 'author': book.author, 'cover': _book_url(book, cover) if cover else '', 'chapters': chapters,
                 'place': self.library.place(book_id)}
 
     def save_place(self, book_id: str, chapter: int, part: int, seconds: float) -> None:
@@ -342,8 +365,11 @@ def _page(name: str) -> str:
     with open(os.path.join(PAGE_FOLDER, name), 'r', encoding='utf-8') as f:
         return f.read()
 
-def _words_box(words: Words) -> gr.Textbox:
-    return gr.Textbox('\n'.join(f'{word} = {sound}' for word, sound in words), label='One on a line', placeholder='Hermione = Her my oh nee', lines=4)
+def _words_box(value: Union[str, Callable[[], str]]) -> gr.Textbox:
+    return gr.Textbox(value, label='One on a line', placeholder='Hermione = Her my oh nee', lines=4)
+
+def _write_words(words: Words) -> str:
+    return '\n'.join(f'{word} = {sound}' for word, sound in words)
 
 def _read_words(lines: str) -> Words:
     pairs = [[bit.strip() for bit in line.split('=', 1)] for line in lines.split('\n')]
@@ -373,6 +399,10 @@ def duration(seconds: float) -> str:
 
 def file_url(path: str) -> str:
     return f"/gradio_api/file={quote(os.path.abspath(path).replace(os.sep, '/'))}"
+
+def _book_url(book: Audiobook, path: str) -> str:
+    # A deleted book made again has the same files, and the browser would play the old ones
+    return f"{file_url(path)}?{book.details['added']}"
 
 def launch(config: Config) -> None:
     library, narrator = Library(config), Narrator(config)

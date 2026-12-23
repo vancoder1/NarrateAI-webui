@@ -5,12 +5,13 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import pypdfium2 as pdfium
 from bs4 import BeautifulSoup
+from bs4.element import PreformattedString
 from docx import Document
 from ebooklib import epub
 from PIL import Image
 
 from narrateai.book import SCENE_BREAK, Book, Chapter, guess_language, is_small_print, is_worth_reading
-from narrateai.cleaner import HEADING_LINE, clean_text, drop_headers, join_lines
+from narrateai.cleaner import HEADING_LINE, PAGE_NUMBER, clean_text, drop_headers, join_lines
 from narrateai.errors import NarrateError
 
 from loguru import logger
@@ -27,6 +28,8 @@ CHAPTER_MARK = '\ue000{}\ue001'
 CHAPTER_MARKS = re.compile('\ue000(\\d+)\ue001')
 GUTENBERG_START = re.compile(r'\*\*\* ?START OF TH(?:E|IS) PROJECT GUTENBERG[^*]*\*\*\*')
 GUTENBERG_END = re.compile(r'\*\*\* ?END OF TH(?:E|IS) PROJECT GUTENBERG')
+# Letters no book in these goes without
+OLD_ENCODINGS = [('cp932', '[\u3041-\u3096]'), ('gb18030', '[的，。]'), ('cp950', '[的，。]')]
 COVER_SIZE = (1000, 1500)
 
 def read_book(path: str) -> Book:
@@ -62,7 +65,7 @@ def _finish_chapters(chapters: List[Chapter]) -> List[Chapter]:
     return finished
 
 def _first_words(text: str) -> str:
-    line = text.split('\n')[0]
+    line = next((line for line in text.split('\n') if line and line != SCENE_BREAK), '')
     return line if len(line) <= 60 else line[:60].rsplit(' ', 1)[0] + '...'
 
 def _read_txt(path: str) -> Book:
@@ -78,8 +81,16 @@ def _decode(data: bytes) -> str:
     try:
         return data.decode('utf-8-sig')
     except UnicodeDecodeError:
-        # Older Windows programs save text files like this
-        return data.decode('cp1252', errors='replace')
+        return data.decode(_old_encoding(data), errors='replace')
+
+def _old_encoding(data: bytes) -> str:
+    # Older programs save every language its own way and don't say which one it was
+    for encoding, common in OLD_ENCODINGS:
+        text = data.decode(encoding, errors='ignore')
+        if len(re.findall(common, text)) > len(text) / 50:
+            return encoding
+    letters = len(re.findall(rb'[\x80-\xffA-Za-z]', data))
+    return 'cp1251' if len(re.findall(rb'[\x80-\xff]', data)) > letters / 2 else 'cp1252'
 
 def _split_at_headings(lines: List[str]) -> List[Chapter]:
     chapters = [Chapter('', '')]
@@ -181,17 +192,33 @@ def _epub_contents(toc: list, depth: int = 0) -> Dict[str, List[Tuple[str, str]]
 
 def _epub_pages(item: epub.EpubItem, titles: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
     soup = BeautifulSoup(item.get_content(), 'html.parser')
+    marked: List[int] = []
     for number, (_, spot) in enumerate(titles):
         tag = soup.find(id=spot) if spot else None
-        if tag is not None and number > 0:
+        if tag is not None:
             tag.insert_before(CHAPTER_MARK.format(number))
+            marked.append(number)
     first, *rest = CHAPTER_MARKS.split(_html_text(soup))
-    title = titles[0][0] if titles else ''
+    # What comes before the first title is the end of the chapter in the last file
+    title = titles[0][0] if titles and 0 not in marked else ''
     if not titles:
         heading = soup.find(['h1', 'h2'])
         title = heading.get_text(' ') if heading else ''
     pages = [(title, first)] + [(titles[int(number)][0], text) for number, text in zip(rest[::2], rest[1::2])]
-    return [(title, text) for title, text in pages if text.strip()]
+    return [(title, text) for title, text in _move_numbers(pages) if text.strip()]
+
+def _move_numbers(pages: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    # The contents can point at the name of a chapter with its number standing above it
+    moved = pages[:1]
+    for title, text in pages[1:]:
+        before, lines = moved[-1], moved[-1][1].strip().split('\n')
+        is_number = HEADING_LINE.match(lines[-1].strip()) or len(lines) == 1 and PAGE_NUMBER.match(lines[0])
+        # A few in a row are a list of chapters
+        if is_number and not (len(lines) > 1 and HEADING_LINE.match(lines[-2].strip())):
+            moved[-1] = (before[0], '\n'.join(lines[:-1]))
+            text = f'{lines[-1]}\n{text}'
+        moved.append((title, text))
+    return moved
 
 def _epub_detail(source: epub.EpubBook, name: str) -> str:
     found = source.get_metadata('DC', name)
@@ -228,8 +255,8 @@ def _read_docx(path: str) -> Book:
             chapters.append(Chapter(paragraph.text, paragraph.text))
         else:
             chapters[-1].text += f'\n{paragraph.text}'
-    if len(chapters) == 1:
-        chapters = _split_at_headings(chapters[0].text.split('\n'))
+    if not any(paragraph.style.name == 'Heading 1' and paragraph.text.strip() for paragraph in document.paragraphs):
+        chapters = _split_at_headings('\n'.join(paragraph.text for paragraph in document.paragraphs).split('\n'))
     details = document.core_properties
     return Book(details.title or '', details.author or '', chapters=_drop_empty_headings(chapters))
 
@@ -251,6 +278,9 @@ def _html_text(soup: BeautifulSoup) -> str:
     for tag in soup.find_all('sup'):
         if re.fullmatch(r'\W*\d*\W*', tag.get_text()):
             tag.decompose()
+    # Comments and the like count as text for BeautifulSoup
+    for note in soup.find_all(string=lambda text: isinstance(text, PreformattedString)):
+        note.extract()
     page = soup.body or soup
     # The file's own line breaks mean nothing, a bold word stays inside its sentence
     for words in page.find_all(string=True):
@@ -259,6 +289,8 @@ def _html_text(soup: BeautifulSoup) -> str:
         tag.replace_with(f'\n{SCENE_BREAK}\n')
     for tag in page.find_all('br'):
         tag.replace_with('\n')
+    for tag in page.find_all(['td', 'th']):
+        tag.append(' ')
     for tag in page.find_all(BLOCK_TAGS):
         tag.insert_before('\n')
         tag.append('\n')

@@ -21,6 +21,8 @@ HEADING_LINE = re.compile(
     r'([\s.:—–-]+[^\sa-zß-öø-ÿ].{0,200})?[.:]?$'
     r'|^第[\d一二三四五六七八九十百千〇零]+[章回節节話话部卷巻].{0,40}$')
 SENTENCE_END = re.compile(r'[.!?…:。！？]["”’»)\]」』]*$')
+# Chinese and Japanese don't put spaces between words
+UNSPACED = re.compile(r'[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]')
 # How many lines at the top and bottom of a page can be a header
 EDGE_LINES = 2
 # The same line on this many pages is a header
@@ -84,7 +86,8 @@ def _lines_to_blank(lines: List[str]) -> int:
 def _join(start: str, words: str) -> str:
     if start.endswith('-') and start[-2:-1].isalpha() and words[:1].islower():
         return start[:-1] + words
-    return f'{start} {words}' if start else words
+    is_unspaced = start and UNSPACED.match(start[-1]) and UNSPACED.match(words)
+    return f'{start} {words}' if start and not is_unspaced else start + words
 
 def _starts_new(line: str) -> bool:
     return not line.strip()[:1].islower()
