@@ -1,0 +1,28 @@
+<section class="player" aria-label="Player" hidden>
+    <div class="player-top">
+        <img data-name="cover" alt="" hidden>
+        <div>
+            <h2 data-name="title"></h2>
+            <p data-name="author"></p>
+            <p data-name="now" aria-live="polite"></p>
+        </div>
+    </div>
+    <input data-name="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Place in the chapter">
+    <div class="player-times"><span data-name="time"></span><span data-name="length"></span></div>
+    <div class="player-buttons">
+        <button type="button" data-do="previous" aria-label="Previous chapter">⏮&#xFE0E;</button>
+        <button type="button" data-do="back" aria-label="Back 15 seconds">−15 s</button>
+        <button type="button" data-do="play" class="player-play">Play</button>
+        <button type="button" data-do="forward" aria-label="Forward 30 seconds">+30 s</button>
+        <button type="button" data-do="next" aria-label="Next chapter">⏭&#xFE0E;</button>
+        <select data-name="speed" aria-label="Listening speed">
+            <option value="0.75">0.75×</option>
+            <option value="1">1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="1.75">1.75×</option>
+            <option value="2">2×</option>
+        </select>
+    </div>
+    <ol data-name="chapters"></ol>
+</section>

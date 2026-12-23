@@ -1,0 +1,233 @@
+:root {
+    --book-font: 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+}
+
+/* Lets the browser draw dark scrollbars on the dark page */
+.dark {
+    color-scheme: dark;
+}
+
+/* One column about as wide as a book page */
+.gradio-container {
+    width: 100% !important;
+    max-width: 760px !important;
+    margin: 0 auto !important;
+}
+
+.gradio-container main.app {
+    padding-left: clamp(1rem, 4vw, 2rem) !important;
+    padding-right: clamp(1rem, 4vw, 2rem) !important;
+}
+
+footer {
+    display: none !important;
+}
+
+button[role="tab"] {
+    color: var(--body-text-color-subdued);
+}
+
+button[role="tab"][aria-selected="true"] {
+    color: var(--body-text-color);
+}
+
+#logo h1 {
+    font-family: var(--book-font);
+    font-weight: normal;
+    font-size: 0.8rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--body-text-color-subdued);
+    margin: 0 0 0.5rem;
+}
+
+.hint p {
+    font-size: 0.85rem;
+    color: var(--body-text-color-subdued);
+    margin: 0;
+}
+
+/* Next to a field, as tall as a button usually is */
+.beside {
+    align-self: center;
+}
+
+/* A long book has a hundred chapters, the button under them should stay close */
+#chapters .wrap {
+    max-height: 22rem;
+    overflow-y: auto;
+    flex-direction: column;
+    flex-wrap: nowrap;
+}
+
+#cover img {
+    width: 100%;
+    max-width: 130px;
+    border-radius: var(--radius-sm);
+}
+
+.shelf {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 1rem;
+}
+
+.shelf button {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--body-text-color);
+    text-align: left;
+    cursor: pointer;
+}
+
+.shelf img,
+.shelf .no-cover {
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color-primary);
+}
+
+.shelf .no-cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem;
+    font-family: var(--book-font);
+    text-align: center;
+    overflow-wrap: anywhere;
+    background: var(--background-fill-secondary);
+}
+
+.shelf small {
+    color: var(--body-text-color-subdued);
+}
+
+.shelf button[aria-current="true"] img,
+.shelf button[aria-current="true"] .no-cover {
+    outline: 2px solid var(--body-text-color);
+    outline-offset: 2px;
+}
+
+.player-top {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.player-top img {
+    width: 90px;
+    border-radius: var(--radius-sm);
+}
+
+.player h2 {
+    font-family: var(--book-font);
+    font-weight: normal;
+    font-size: 1.5rem;
+    margin: 0;
+}
+
+.player p {
+    margin: 0.15rem 0 0;
+    color: var(--body-text-color-subdued);
+}
+
+.player input[type="range"] {
+    width: 100%;
+    margin-top: 1rem;
+    accent-color: var(--body-text-color);
+}
+
+.player-times,
+.player-buttons {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.player-times {
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--body-text-color-subdued);
+}
+
+.player-buttons {
+    justify-content: center;
+    margin: 0.5rem 0 1rem;
+}
+
+.player-buttons button,
+.player-buttons select {
+    min-height: 2.5rem;
+    padding: 0 0.9rem;
+    border: 1px solid var(--border-color-primary);
+    border-radius: var(--radius-sm);
+    background: var(--button-secondary-background-fill);
+    color: var(--body-text-color);
+    cursor: pointer;
+}
+
+.player-buttons select {
+    appearance: auto;
+}
+
+.player-buttons .player-play {
+    min-width: 6rem;
+    background: var(--button-primary-background-fill);
+    color: var(--button-primary-text-color);
+}
+
+.player ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 18rem;
+    overflow-y: auto;
+}
+
+.player li button {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+    padding: 0.5rem 0.25rem;
+    border: 0;
+    border-bottom: 1px solid var(--border-color-primary);
+    background: none;
+    color: var(--body-text-color);
+    text-align: left;
+    cursor: pointer;
+}
+
+.player li button span:last-child {
+    color: var(--body-text-color-subdued);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.player li button[aria-current="true"] {
+    font-weight: 600;
+}
+
+.player li button:disabled {
+    cursor: default;
+    color: var(--body-text-color-subdued);
+}
+
+/* Gradio takes the outline off inputs, which leaves no sign of focus */
+textarea:focus,
+input:focus,
+.shelf button:focus-visible,
+.player button:focus-visible,
+.player select:focus-visible {
+    outline: 2px solid var(--body-text-color-subdued) !important;
+    outline-offset: 1px;
+}
