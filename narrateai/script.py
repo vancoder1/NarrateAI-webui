@@ -13,10 +13,10 @@ TITLE_LENGTH = 100
 SENTENCE = re.compile(r'.+?(?:[.!?…।]+["”’»)\]]*(?=\s)|[。！？]+["”’」』）)]*|$)\s*', re.DOTALL)
 SHORTENED = re.compile(r'(?:\b(?:Mr|Mrs|Ms|Dr|St|Prof|Sr|Jr|Capt|Col|Gen|Lt|Sgt|Rev|No|vs|cf|Sra|Mme|Mlle|Dott|[A-Z]))\.\s*$')
 CLAUSE = re.compile(r'.+?(?:[,;:—–，、；：]+\s*|$)', re.DOTALL)
-ROMAN = r'C{0,3}(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})'
+ROMAN = r'C{0,3}(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,4})'
 NUMBERED = r'(?i:chapter|part|book|act|volume|capítulo|parte|libro|chapitre|partie|livre|capitolo)\s+'
-# One letter only counts in a heading, "the book I read" isn't the book 1
-ROMAN_NUMBER = re.compile(rf'(?:(?m:^)({NUMBERED})(?=[IVX]\b|[IVXLC]{{2}})({ROMAN})(?=\s*(?:[.:—–-]|(?m:$))|\s+[A-ZÀ-ÖØ-Þ])|\b({NUMBERED})(?=[IVXLC]{{2}})({ROMAN})\b)')
+# I only counts in a heading, "the book I read" isn't the book 1
+ROMAN_NUMBER = re.compile(rf'(?:(?m:^)({NUMBERED})(?=[IVX]\b|[IVXLC]{{2}})({ROMAN})(?=\s*(?:[.,:(—–-]|(?m:$))|\s+[A-ZÀ-ÖØ-Þ])|\b({NUMBERED})(?=[VX]\b|[IVXLC]{{2}})({ROMAN})(?!\w))')
 ROMAN_DIGITS = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100}
 # Kokoro spells out names in capitals, real short forms are nearly all under five letters
 CAPITALS = re.compile(r'\b(?=\w*[AEIOUY])[A-ZÀ-ÖØ-Þ]{5,}\b')
