@@ -116,6 +116,12 @@ button[role="tab"][aria-selected="true"] {
     outline-offset: 2px;
 }
 
+.files {
+    max-height: 10rem;
+    margin: 0;
+    overflow-y: auto;
+}
+
 .player-top {
     display: flex;
     gap: 1rem;

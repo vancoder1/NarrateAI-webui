@@ -27,7 +27,7 @@ class Job:
     # Only what was made since the start tells how fast it goes
     made: int = 0
     audio: float = 0
-    started: float = 0
+    spent: float = 0
 
 class Studio:
     def __init__(self, config: Config, library: Library, narrator: Narrator):
@@ -81,21 +81,23 @@ class Studio:
 
     def _narrate(self, book: Audiobook, job: Job) -> None:
         details = book.details
-        for part in book.missing_parts():
+        missing = book.missing_parts()
+        first = missing[0] if missing else None
+        for part in missing:
             if self.stopping.is_set():
                 return
+            started = time.monotonic()
             pieces = book.chapters[part[0]]['parts'][part[1]]
             book.save_part(part, self.narrator.narrate(pieces, details['language'], details['voice'], details['speed']))
             length = book.text_length([part])
             job.done += length
-            # The first part waits for the model to load, so the clock starts after it
-            if job.started:
+            # The first part waits for the model to load, so it doesn't count
+            if part != first:
                 job.made += length
                 job.audio += book.seconds(part)
-            else:
-                job.started = time.monotonic()
+                job.spent += time.monotonic() - started
         if job.audio > MEASURED_AUDIO:
-            self.config.set(f'pace.{self.narrator.device()}', round(job.audio / (time.monotonic() - job.started), 1))
+            self.config.set(f'pace.{self.narrator.device()}', round(job.audio / job.spent, 1))
 
     def _show_export(self, done: float) -> None:
         self.job.exported = done
@@ -111,7 +113,7 @@ class Studio:
         job = self.job
         if not job or not job.made or job.is_exporting:
             return None
-        return (time.monotonic() - job.started) / job.made * (job.total - job.done)
+        return job.spent / job.made * (job.total - job.done)
 
 class _Stopped(Exception):
     pass
