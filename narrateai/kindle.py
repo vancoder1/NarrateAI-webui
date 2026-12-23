@@ -1,6 +1,6 @@
 import re
 import struct
-from typing import Dict, List, Tuple
+from typing import Dict, Iterator, List, Tuple
 
 from bs4 import BeautifulSoup
 
@@ -16,7 +16,9 @@ PAGE_TAGS = re.compile(rb'<head\b.*?</head>|</?(?:html|body)\b[^>]*>|<\?xml[^>]*
 
 # Older files have no headings, only links to a place in the text
 LINK = re.compile(rb'<a\b[^>]*\bfilepos=["\']?(\d+)[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
-# Links closer than this are one list, and the longest list is the contents
+# Most files say where their contents page is
+CONTENTS_PLACE = re.compile(rb'<reference\b(?=[^>]*\btype=["\']?toc\b)[^>]*\bfilepos=["\']?(\d+)', re.IGNORECASE)
+# Links closer than this on one page are one list
 LINK_GAP = 200
 SHORTEST_CONTENTS = 3
 CHAPTER_TAG = '<a data-chapter="{}"></a>'
@@ -79,11 +81,11 @@ class KindleBook:
         records = [_cut_extras(self._record(number), extras) for number in range(1, count + 1)]
         text = b''.join(_unpack(record) for record in records) if compression == PACKED else b''.join(records)
         text = self._mark_chapters(text[:min(length, self._text_end())])
-        return PAGE_TAGS.sub(b'', text).decode(self.encoding, 'replace')
+        return re.sub(r'\s+', ' ', PAGE_TAGS.sub(b'', text).decode(self.encoding, 'replace'))
 
     def _mark_chapters(self, text: bytes) -> bytes:
         links = _contents_links(text)
-        if len(links) < SHORTEST_CONTENTS:
+        if not links:
             return text
         first = links[0].start()
         page = text.rfind(b'<mbp:pagebreak', max(0, first - 3 * LINK_GAP), first)
@@ -100,21 +102,32 @@ class KindleBook:
 
     def _text_end(self) -> int:
         # Styles and drawings come after the text in newer files
-        if self._number(36) != KF8 or self._number(192) == NONE:
+        if self._number(36) != KF8 or self._number(192) == NONE or self._number(196) < 2:
             return NONE
         flows = self._record(self._number(192))
         return struct.unpack_from('>I', flows, 16)[0] if flows[:4] == b'FDST' else NONE
 
 def _contents_links(text: bytes) -> List[re.Match]:
-    lists: List[List[re.Match]] = [[]]
-    for link in LINK.finditer(text):
-        # Links to notes are only a number or a star
-        if not re.search(rb'[^\W\d_]{2}|[\x80-\xff]{2}', re.sub(rb'<[^>]*>', b'', link.group(2))):
-            continue
-        if lists[-1] and link.start() - lists[-1][-1].end() > LINK_GAP:
-            lists.append([])
-        lists[-1].append(link)
-    return max(lists, key=len)
+    place = CONTENTS_PLACE.search(text)
+    if place:
+        return next(_link_lists(text, int(place.group(1))), [])
+    longest = max(_link_lists(text, 0), key=_count_names, default=[])
+    return longest if _count_names(longest) >= SHORTEST_CONTENTS else []
+
+def _link_lists(text: bytes, start: int) -> Iterator[List[re.Match]]:
+    links: List[re.Match] = []
+    for link in LINK.finditer(text, start):
+        between = text[links[-1].end():link.start()] if links else b''
+        if len(between) > LINK_GAP or b'<mbp:pagebreak' in between:
+            yield links
+            links = []
+        links.append(link)
+    if links:
+        yield links
+
+def _count_names(links: List[re.Match]) -> int:
+    # Links to notes are only a number or a star
+    return sum(bool(re.search(rb'[^\W\d_]{2}|[\x80-\xff]{2}', re.sub(rb'<[^>]*>', b'', link.group(2)))) for link in links)
 
 def _cut_extras(record: bytes, extras: int) -> bytes:
     # Every bit is one more thing after the text, its size is written backwards at the end
