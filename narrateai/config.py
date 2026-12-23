@@ -34,10 +34,11 @@ class Config:
             return {}
 
     def get(self, key: str) -> Any:
+        default = _find(self.defaults, key)
         try:
-            return _find(self.settings, key)
+            return _merge(default, _find(self.settings, key))
         except KeyError:
-            return _find(self.defaults, key)
+            return default
 
     def set(self, key: str, value: Any) -> None:
         *parents, last = key.split('.')
@@ -74,6 +75,12 @@ def replace_file(path: str, new_path: str) -> None:
         except PermissionError:
             time.sleep(SAVE_WAIT)
     os.replace(path, new_path)
+
+def _merge(default: Any, saved: Any) -> Any:
+    if not isinstance(default, dict):
+        return saved
+    # Settings only have what was changed, the rest of the section is still in the defaults
+    return {**default, **{key: _merge(default.get(key), value) for key, value in saved.items()}}
 
 def _find(data: Dict[str, Any], key: str) -> Any:
     for part in key.split('.'):
