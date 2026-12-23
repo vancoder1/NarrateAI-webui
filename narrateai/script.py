@@ -2,7 +2,7 @@ import re
 from typing import Dict, List, Tuple
 
 from narrateai.book import SCENE_BREAK
-from narrateai.cleaner import SENTENCE_END
+from narrateai.cleaner import SENTENCE_END, UNSPACED
 
 # Kokoro takes 510 sounds at once and drops the rest, these letters have more sounds each
 PIECE_LENGTHS = {'z': 100, 'j': 150, 'h': 240}
@@ -13,12 +13,13 @@ TITLE_LENGTH = 100
 SENTENCE = re.compile(r'.+?(?:[.!?…।]+["”’»)\]]*(?=\s)|[。！？]+["”’」』）)]*|$)\s*', re.DOTALL)
 SHORTENED = re.compile(r'(?:\b(?:Mr|Mrs|Ms|Dr|St|Prof|Sr|Jr|Capt|Col|Gen|Lt|Sgt|Rev|No|vs|cf|Sra|Mme|Mlle|Dott|[A-Z]))\.\s*$')
 CLAUSE = re.compile(r'.+?(?:[,;:—–，、；：]+\s*|$)', re.DOTALL)
-ROMAN_NUMBER = re.compile(r'\b((?i:chapter|part|book|act|volume|capítulo|parte|libro|chapitre|partie|livre|capitolo)\s+)([IVXLC]+)\b')
+ROMAN = r'C{0,3}(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})'
+NUMBERED = r'(?i:chapter|part|book|act|volume|capítulo|parte|libro|chapitre|partie|livre|capitolo)\s+'
+# One letter only counts in a heading, "the book I read" isn't the book 1
+ROMAN_NUMBER = re.compile(rf'(?:(?m:^)({NUMBERED})(?=[IVX]\b|[IVXLC]{{2}})({ROMAN})(?=\s*(?:[.:—–-]|(?m:$))|\s+[A-ZÀ-ÖØ-Þ])|\b({NUMBERED})(?=[IVXLC]{{2}})({ROMAN})\b)')
 ROMAN_DIGITS = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100}
-# Kokoro spells out words in capitals it doesn't know, and nearly all real short forms are under five letters
+# Kokoro spells out names in capitals, real short forms are nearly all under five letters
 CAPITALS = re.compile(r'\b(?=\w*[AEIOUY])[A-ZÀ-ÖØ-Þ]{5,}\b')
-# These don't put spaces between words
-UNSPACED = re.compile(r'[\u3040-\u30ff\u4e00-\u9fff]')
 
 # What to say and the seconds of silence after it
 Piece = Tuple[str, float]
@@ -36,7 +37,7 @@ def write_script(text: str, language: str, pauses: Dict[str, float], words: Word
     return parts
 
 def _readable(text: str) -> str:
-    text = ROMAN_NUMBER.sub(lambda found: f'{found.group(1)}{_roman_value(found.group(2))}', text)
+    text = ROMAN_NUMBER.sub(lambda found: f'{found.group(1) or found.group(3)}{_roman_value(found.group(2) or found.group(4))}', text)
     return CAPITALS.sub(lambda found: found.group().capitalize(), text)
 
 def _roman_value(number: str) -> int:
