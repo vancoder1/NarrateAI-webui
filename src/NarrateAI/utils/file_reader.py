@@ -1,9 +1,10 @@
 import os
-from pdfreader import SimplePDFViewer, PageDoesNotExist
-import ebooklib
+import pypdfium2 as pdfium
 from ebooklib import epub
 from bs4 import BeautifulSoup
 from loguru import logger
+
+BLOCK_TAGS = ['p', 'div', 'li', 'tr', 'blockquote', 'section', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 
 class FileReader:
     def __init__(self):
@@ -18,34 +19,39 @@ class FileReader:
     
     def _read_txt(self, path_to_file: str) -> str:
         logger.debug(f"Reading TXT file: {path_to_file}")
-        with open(path_to_file, "r", encoding='utf-8') as file:
-            return file.read()
+        try:
+            with open(path_to_file, "r", encoding='utf-8-sig') as file:
+                return file.read()
+        except UnicodeDecodeError:
+            # Older Windows programs save text files like this
+            with open(path_to_file, "r", encoding='cp1252', errors='replace') as file:
+                return file.read()
 
     def _read_pdf(self, path_to_file: str) -> str:
         logger.debug(f"Reading PDF file: {path_to_file}")
-        with open(path_to_file, "rb") as file:
-            viewer = SimplePDFViewer(file)
-            content = ""
-            try:
-                while True:
-                    viewer.render()
-                    content += "".join(viewer.canvas.strings)
-                    viewer.next()
-            except PageDoesNotExist:
-                logger.debug("Reached end of PDF document.")
-            except Exception as e:
-                logger.error(f"Error reading PDF page in '{path_to_file}': {e}", exc_info=True)
-            return content
+        with pdfium.PdfDocument(path_to_file) as pdf:
+            pages = [page.get_textpage().get_text_range() for page in pdf]
+        return '\n'.join(pages).replace('\r\n', '\n')
+
+    def _html_text(self, soup: BeautifulSoup) -> str:
+        # Only blocks end a line, a bold word stays inside its sentence
+        for tag in soup.find_all(BLOCK_TAGS):
+            tag.append('\n')
+        for tag in soup.find_all('br'):
+            tag.replace_with('\n')
+        return soup.get_text()
 
     def _read_epub(self, path_to_file: str) -> str:
         logger.debug(f"Reading EPUB file: {path_to_file}")
         book = epub.read_epub(path_to_file)
         content_parts = []
-        for item in book.get_items():
-            if item.get_type() == ebooklib.ITEM_DOCUMENT:
-                soup = BeautifulSoup(item.get_content(), 'html.parser')
-                text = soup.get_text(separator='\n')
-                content_parts.append(text)
+        # The spine is the reading order, the file list can be in any order
+        for item_id, _ in book.spine:
+            item = book.get_item_with_id(item_id)
+            if item is None or isinstance(item, epub.EpubNav):
+                continue
+            soup = BeautifulSoup(item.get_content(), 'html.parser')
+            content_parts.append(self._html_text(soup.body or soup))
         return '\n'.join(content_parts)
 
     def _read_docx(self, path_to_file: str) -> str:
@@ -69,13 +75,7 @@ class FileReader:
         try:
             with open(path_to_file, "r", encoding='utf-8') as file:
                 soup = BeautifulSoup(file, 'html.parser')
-                # Attempt to get meaningful text, often from the body
-                body = soup.find('body')
-                if body:
-                    return body.get_text(separator='\n')
-                else:
-                    # Fallback to all text if body tag is not found
-                    return soup.get_text(separator='\n')
+                return self._html_text(soup.body or soup)
         except Exception as e:
             logger.error(f"Error reading HTML file '{path_to_file}': {e}", exc_info=True)
             raise ValueError(f"Could not read HTML file '{path_to_file}'.")
