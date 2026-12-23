@@ -112,12 +112,11 @@ function seek(seconds) {
         if (left < length) return goTo(chapter, number, left, isPlaying);
         left -= length;
     }
-    part = parts().length - 1;
-    playNext(isPlaying);
+    playNext(isPlaying, parts().length - 1);
 }
 
-function playNext(isPlaying) {
-    if (part + 1 < book.chapters[chapter].count) return goTo(chapter, part + 1, 0, isPlaying);
+function playNext(isPlaying, last = part) {
+    if (last + 1 < book.chapters[chapter].count) return goTo(chapter, last + 1, 0, isPlaying);
     if (chapter + 1 < book.chapters.length) return goTo(chapter + 1, 0, 0, isPlaying);
     audio.pause();
     showTime();

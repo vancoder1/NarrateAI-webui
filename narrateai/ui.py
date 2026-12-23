@@ -259,12 +259,14 @@ class App:
         now = [bool(self.studio.job), self.studio.finished_jobs]
         # Reading the whole library every time is slow, it only changes when a book starts or ends
         if now != seen:
-            return self.show_library(book_id) + [now]
+            shelf, player, files, _, *progress = self.show_library(book_id)
+            # The format stays as it is, it can be picked but not used yet
+            return [shelf, player, files, gr.skip(), *progress, now]
         return [gr.skip()] * 4 + self.show_progress(book_id) + [now]
 
     def _card(self, book: Audiobook, is_open: bool) -> str:
         title = html.escape(book.title)
-        cover = f'<img src="{file_url(book.cover_path())}" alt="">' if book.cover_path() else f'<span class="no-cover">{title}</span>'
+        cover = f'<img src="{_book_url(book, book.cover_path())}" alt="">' if book.cover_path() else f'<span class="no-cover">{title}</span>'
         missing = book.missing_parts()
         made = '<small>Not finished</small>' if missing else ''
         return (f'<button type="button" data-book="{html.escape(book.id)}" aria-current="{str(is_open).lower()}">'
@@ -304,6 +306,7 @@ class App:
 
     def carry_on(self, book_id: str, kind: str) -> None:
         self.studio.start(book_id, kind)
+        self.library.get(book_id).save_format(kind)
 
     def stop(self) -> str:
         self.studio.stop()
@@ -335,9 +338,9 @@ class App:
         for number, chapter in enumerate(book.chapters):
             made = [(number, part) for part in range(len(chapter['parts'])) if (number, part) not in missing]
             chapters.append({'title': chapter['title'], 'count': len(chapter['parts']),
-                             'parts': [{'url': file_url(book.part_path(part)), 'seconds': book.seconds(part)} for part in made]})
+                             'parts': [{'url': _book_url(book, book.part_path(part)), 'seconds': book.seconds(part)} for part in made]})
         cover = book.cover_path()
-        return {'title': book.title, 'author': book.author, 'cover': file_url(cover) if cover else '', 'chapters': chapters,
+        return {'title': book.title, 'author': book.author, 'cover': _book_url(book, cover) if cover else '', 'chapters': chapters,
                 'place': self.library.place(book_id)}
 
     def save_place(self, book_id: str, chapter: int, part: int, seconds: float) -> None:
@@ -396,6 +399,10 @@ def duration(seconds: float) -> str:
 
 def file_url(path: str) -> str:
     return f"/gradio_api/file={quote(os.path.abspath(path).replace(os.sep, '/'))}"
+
+def _book_url(book: Audiobook, path: str) -> str:
+    # A deleted book made again has the same files, and the browser would play the old ones
+    return f"{file_url(path)}?{book.details['added']}"
 
 def launch(config: Config) -> None:
     library, narrator = Library(config), Narrator(config)

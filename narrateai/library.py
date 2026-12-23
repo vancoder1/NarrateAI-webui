@@ -51,6 +51,10 @@ class Audiobook:
         # A part with its real name is always whole, that's how carrying on knows what's left
         replace_file(f'{path}.tmp', path)
 
+    def save_format(self, kind: str) -> None:
+        self.details['format'] = kind
+        write_json(os.path.join(self.folder, 'book.json'), self.details)
+
     def seconds(self, part: PartId) -> float:
         return _seconds(self.part_path(part))
 
