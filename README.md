@@ -9,7 +9,7 @@ NarrateAI turns your books into audiobooks with **Kokoro TTS**. It runs on your 
 
 ## 🌟 Features
 
-*   **📄 Your books**: EPUB, PDF, DOCX, TXT and HTML. The title, author, cover, language and chapters are found by themselves.
+*   **📄 Your books**: EPUB, PDF, FB2, Kindle (MOBI and AZW3), DOCX, ODT, RTF, Markdown, TXT and HTML. The title, author, cover, language and chapters are found by themselves.
 *   **✂️ Only what you want to hear**: Pick the chapters. Contents, copyright pages and indexes are left out until you tick them. Page numbers, repeated headers, footnote marks, links and code aren't read.
 *   **📝 Your changes**: Look through the text and fix it first, and tell NarrateAI how to say names and words.
 *   **🗣️ 54 voices**: English, Spanish, French, Hindi, Italian, Japanese, Portuguese and Chinese. Hear any of them before you start.
@@ -70,6 +70,7 @@ Run `update_windows.bat`, `update_macos.command` or `bash update.sh`. It uses gi
 ## ❓ When something goes wrong
 
 *   **There is no text in this file**: The PDF is made of pictures of pages. It has to go through a text recognition program first.
+*   **This Kindle book is copy-protected**: Books bought from Amazon usually are, and NarrateAI doesn't open those.
 *   **The wrong chapters**: Books without real headings come as one chapter. Look through the text and delete what you don't want.
 *   **It's slow**: The start script says when it doesn't find a new enough NVIDIA driver. Update the driver and start again.
 *   **Anything else**: The log is in `logs/narrateai.log`.

@@ -9,7 +9,7 @@ Thanks for wanting to help with NarrateAI. Bug reports and ideas go in [issues](
 
 ## Where things are
 
-- `reader.py` opens the file, `cleaner.py` cleans the text and `book.py` is what comes out
+- `reader.py` opens the file with `kindle.py` for Kindle books, `cleaner.py` cleans the text and `book.py` is what comes out
 - `script.py` cuts the text into pieces with pauses, `narrator.py` says them with Kokoro
 - `library.py` keeps the books in `data/library/`, `studio.py` makes them in the background, `export.py` writes the M4B and MP3 files
 - `ui.py` is the page, its styles and the player are in `page/`
