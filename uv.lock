@@ -1135,12 +1135,15 @@ dependencies = [
     { name = "gradio" },
     { name = "kokoro" },
     { name = "loguru" },
+    { name = "lxml" },
+    { name = "markdown-it-py" },
     { name = "misaki", extra = ["ja", "zh"] },
     { name = "numpy" },
     { name = "pillow" },
     { name = "pypdfium2" },
     { name = "python-docx" },
     { name = "soundfile" },
+    { name = "striprtf" },
     { name = "unidic-lite" },
 ]
 
@@ -1165,12 +1168,15 @@ requires-dist = [
     { name = "gradio", specifier = ">=6.34.0" },
     { name = "kokoro", specifier = ">=0.9.4" },
     { name = "loguru", specifier = ">=0.8.0" },
+    { name = "lxml", specifier = ">=6.0.0" },
+    { name = "markdown-it-py", specifier = ">=4.0.0" },
     { name = "misaki", extras = ["ja", "zh"], specifier = ">=0.9.4" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pillow", specifier = ">=12.0.0" },
     { name = "pypdfium2", specifier = ">=5.16.0" },
     { name = "python-docx", specifier = ">=1.2.0" },
     { name = "soundfile", specifier = ">=0.14.0" },
+    { name = "striprtf", specifier = ">=0.0.35" },
     { name = "torch", marker = "extra == 'cpu'", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "narrateai", extra = "cpu" } },
     { name = "torch", marker = "extra == 'cu126'", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu126", conflict = { package = "narrateai", extra = "cu126" } },
     { name = "torch", marker = "extra == 'cu132'", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "narrateai", extra = "cu132" } },
@@ -2242,6 +2248,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4f/c5/fe416a5a1e7666ad242bfe3fc875a3e0bc41636d0dbe55392ea6cabdda36/starlette-1.11.2-py3-none-any.whl", hash = "sha256:90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1", size = 81601, upload-time = "2026-12-19T14:19:31.431Z" },
+]
+
+[[package]]
+name = "striprtf"
+version = "0.0.35"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/ec/008fd13d23376e8f7a2f24f56381245218fb2322a17c41c4f944f54eeff9/striprtf-0.0.35.tar.gz", hash = "sha256:a21e8c4f73a791c3f23561df96701488c691ab1749a92487cc9e5fee6ea08455", size = 8017, upload-time = "2026-10-24T15:33:54.876Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/41/32/896d0597748a55913033a3a52de9a9449d0d479a1ac733a1e0178a537170/striprtf-0.0.35-py3-none-any.whl", hash = "sha256:2c8e207f47c9de355374d604167b17c99a06eb4d238e07cfba772f8669db60e4", size = 8448, upload-time = "2026-10-24T15:33:53.947Z" },
 ]
 
 [[package]]
