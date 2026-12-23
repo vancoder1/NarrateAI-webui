@@ -173,7 +173,7 @@ class AudiobookGeneratorApp:
         def get_voices_for_lang_dropdown_update(lang_code_selection):
             voices = language_voices_map.get(lang_code_selection, [])
             new_voice_value = voices[0] if voices else None
-            return gr.Dropdown.update(choices=voices, value=new_voice_value, interactive=True)
+            return gr.Dropdown(choices=voices, value=new_voice_value, interactive=True)
 
         lang_code_input.change(
             fn=get_voices_for_lang_dropdown_update,
