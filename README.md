@@ -22,7 +22,7 @@ NarrateAI turns your books into audiobooks with **Kokoro TTS**. It runs on your 
 
 *   **OS**: Windows, Linux or macOS on Apple silicon. Mostly tried on Windows.
 *   **RAM**: 8 GB, 16 GB is better.
-*   **Disk**: About 8 GB with an NVIDIA card, 3 GB without. An hour of audio takes about 85 MB in the library and 30 MB as a file.
+*   **Disk**: About 5 GB with an NVIDIA card, less without. An hour of audio takes about 85 MB in the library and 30 MB as a file.
 *   **Graphics card**: Not needed. A 10 hour book takes about 20 minutes on an RTX 4060 laptop and 2.5 hours on its processor.
 
 ## 🚀 Installation
@@ -42,7 +42,7 @@ You don't need Python, Conda, Git or FFmpeg. The start script installs what is m
 
 3. **Wait for the first start to finish**. It installs [uv](https://docs.astral.sh/uv/), Python 3.12 and PyTorch for your graphics card, a few GB. Next starts take a few seconds.
 
-An older install made with Conda isn't used anymore, `conda env remove -n narrate` gets its space back.
+**Coming from an older version?** If you cloned it, run `git checkout config/config.json` and then `git pull`, your old settings were saved in that file and would stop the update. The Conda install isn't used anymore, `conda env remove -n narrate` gets its space back.
 
 ## 📖 Usage
 
