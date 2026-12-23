@@ -5,7 +5,7 @@ from typing import List, Optional
 SCENE_BREAK = '***'
 # Pages of a book nobody wants to hear, still there to tick
 SKIPPED_TITLES = re.compile(
-    r'^\W*(cover|title page|half title|(table of )?contents|copyright.*|imprint|colophon|index|(foot|end)?notes|bibliography|references|'
+    r'^\W*(cover|title page|half title|(table of )?contents|list of (illustrations|figures|tables|maps)|copyright.*|imprint|colophon|index|(foot|end)?notes|bibliography|references|'
     r'also by.*|(other )?books by.*|about the (author|publisher).*|praise for.*|newsletter.*|.*project gutenberg.*|'
     r'cubierta|portada|índice|créditos|couverture|sommaire|table des matières|copertina|indice|sommario|capa|sumário|目次|目录|目錄|奥付|版权.*)\W*$',
     re.IGNORECASE)
