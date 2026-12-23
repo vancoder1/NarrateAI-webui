@@ -1,0 +1,92 @@
+import re
+from typing import Dict, List, Tuple
+
+from narrateai.book import SCENE_BREAK
+from narrateai.cleaner import SENTENCE_END
+
+# Kokoro takes 510 sounds at once and drops the rest, these letters have more sounds each
+PIECE_LENGTHS = {'z': 100, 'j': 150, 'h': 240}
+PIECE_LENGTH = 300
+# A part is about a minute, that's what gets lost when narrating stops
+PIECES_IN_PART = 3
+TITLE_LENGTH = 100
+SENTENCE = re.compile(r'.+?(?:[.!?…।]+["”’»)\]]*(?=\s)|[。！？]+["”’」』）)]*|$)\s*', re.DOTALL)
+SHORTENED = re.compile(r'(?:\b(?:Mr|Mrs|Ms|Dr|St|Prof|Sr|Jr|Capt|Col|Gen|Lt|Sgt|Rev|No|vs|cf|Sra|Mme|Mlle|Dott|[A-Z]))\.\s*$')
+CLAUSE = re.compile(r'.+?(?:[,;:—–，、；：]+\s*|$)', re.DOTALL)
+# These don't put spaces between words
+UNSPACED = re.compile(r'[\u3040-\u30ff\u4e00-\u9fff]')
+
+# What to say and the seconds of silence after it
+Piece = Tuple[str, float]
+Words = List[List[str]]
+
+def write_script(text: str, language: str, pauses: Dict[str, float], words: Words) -> List[List[Piece]]:
+    pieces = _split_text(say_it_like(text, words), PIECE_LENGTHS.get(language, PIECE_LENGTH), pauses)
+    parts, length = [], 0
+    for piece in pieces:
+        if not parts or length + len(piece[0]) > PIECE_LENGTHS.get(language, PIECE_LENGTH) * PIECES_IN_PART:
+            parts.append([])
+            length = 0
+        parts[-1].append(piece)
+        length += len(piece[0])
+    return parts
+
+def say_it_like(text: str, words: Words) -> str:
+    sounds = {word.strip(): sound.strip() for word, sound in words if word.strip() and sound.strip()}
+    if not sounds:
+        return text
+    # Longest first, so "Ann Lee" wins over "Ann"
+    pattern = '|'.join(_word_pattern(word) for word in sorted(sounds, key=len, reverse=True))
+    return re.sub(pattern, lambda found: sounds.get(found.group()) or sounds[found.group().lower()], text)
+
+def _word_pattern(word: str) -> str:
+    # "gaol" also finds "Gaol", but "US" never finds "us"
+    pattern = f'(?i:{re.escape(word)})' if word == word.lower() else re.escape(word)
+    return pattern if UNSPACED.search(word) else rf'(?<!\w){pattern}(?!\w)'
+
+def _split_text(text: str, limit: int, pauses: Dict[str, float]) -> List[Piece]:
+    pieces: List[Piece] = []
+    paragraphs = [paragraph.strip() for paragraph in text.split('\n') if paragraph.strip()]
+    for number, paragraph in enumerate(paragraphs):
+        if paragraph == SCENE_BREAK:
+            if pieces:
+                pieces[-1] = (pieces[-1][0], pauses['scene'])
+            continue
+        # Dashes and stars alone make Kokoro mumble
+        if not re.search(r'\w', paragraph):
+            continue
+        is_title = number < 2 and len(paragraph) <= TITLE_LENGTH and not SENTENCE_END.search(paragraph)
+        said = _pack(_sentences(paragraph), limit)
+        pieces += [(words, pauses['sentence']) for words in said[:-1]]
+        pieces.append((said[-1], pauses['title' if is_title else 'paragraph']))
+    if pieces:
+        pieces[-1] = (pieces[-1][0], pauses['chapter'])
+    return pieces
+
+def _sentences(paragraph: str) -> List[str]:
+    sentences: List[str] = []
+    for sentence in SENTENCE.findall(paragraph):
+        if sentences and SHORTENED.search(sentences[-1]):
+            sentences[-1] += sentence
+        else:
+            sentences.append(sentence)
+    return sentences
+
+def _pack(sentences: List[str], limit: int) -> List[str]:
+    packed = ['']
+    for sentence in sentences:
+        for bit in _cut(sentence, limit):
+            if packed[-1] and len(packed[-1]) + len(bit.strip()) > limit:
+                packed.append('')
+            packed[-1] += bit
+    return [words.strip() for words in packed if words.strip()]
+
+def _cut(sentence: str, limit: int) -> List[str]:
+    if len(sentence.strip()) <= limit:
+        return [sentence]
+    bits = CLAUSE.findall(sentence)
+    if len(bits) == 1:
+        bits = re.findall(r'\S+\s*', sentence)
+    if len(bits) == 1:
+        return [sentence[i:i + limit] for i in range(0, len(sentence), limit)]
+    return [small for bit in bits for small in _cut(bit, limit)]
