@@ -3,7 +3,7 @@ import io
 import os
 import re
 import zipfile
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Container, Dict, List, Optional, Tuple
 
 import pypdfium2 as pdfium
 from bs4 import BeautifulSoup, Tag
@@ -38,7 +38,10 @@ GUTENBERG_END = re.compile(r'\*\*\* ?END OF TH(?:E|IS) PROJECT GUTENBERG')
 # Letters no book in these goes without
 OLD_ENCODINGS = [('cp932', '[\u3041-\u3096]'), ('gb18030', '[的，。]'), ('cp950', '[的，。]')]
 # Settings some programs keep at the top of a Markdown file
-MARKDOWN_SETTINGS = re.compile(r'\A---\n.*?\n---\n', re.DOTALL)
+MARKDOWN_SETTINGS = re.compile(r'\A---\n(?=[\w-]+ *:).*?\n(?:---|\.\.\.)\n', re.DOTALL)
+# Notes, comments and pictures the way Obsidian and others write them
+MARKDOWN_NOTES = re.compile(r'%%[\s\S]*?%%|!\[\[.*?\]\]|^\[\^[^\]\n]+\]:.*(?:\n(?: {4}|\t).*)*|\[\^[^\]\n]+\]', re.MULTILINE)
+MARKDOWN_LINK = re.compile(r'\[\[(?:[^\]|\n]*\|)?([^\]\n]*)\]\]')
 COVER_SIZE = (1000, 1500)
 
 def read_book(path: str) -> Book:
@@ -124,6 +127,8 @@ def _drop_contents(chapters: List[Chapter]) -> List[Chapter]:
 def _drop_empty_headings(chapters: List[Chapter]) -> List[Chapter]:
     kept, waiting = [], []
     for chapter in _drop_contents(chapters):
+        if not chapter.text.strip():
+            continue
         if ' '.join(chapter.text.split()) == ' '.join(chapter.title.split()):
             waiting.append(chapter)
             continue
@@ -290,14 +295,22 @@ def _split_at_styles(paragraphs: List[Tuple[str, str]]) -> List[Chapter]:
 
 def _read_odt(path: str) -> Book:
     with zipfile.ZipFile(path) as file:
-        content, details = [BeautifulSoup(file.read(name), 'xml') for name in ('content.xml', 'meta.xml')]
+        content = BeautifulSoup(file.read('content.xml'), 'xml')
+        details = BeautifulSoup(file.read('meta.xml') if 'meta.xml' in file.namelist() else b'', 'xml')
     # Deleted text stays in the file when changes are tracked
-    for tag in content.find_all(['note', 'annotation', 'tracked-changes', 'table-of-content']):
+    for tag in content.find_all(['note', 'annotation', 'tracked-changes', 'table-of-content', 'svg:title', 'svg:desc']):
         tag.decompose()
     for tag in content.find_all(['s', 'tab', 'line-break']):
         tag.replace_with('\n' if tag.name == 'line-break' else ' ')
+    # The caption of a picture is a paragraph inside a paragraph
+    for tag in reversed(content.find_all(['h', 'p'])):
+        around = tag.find_parents(['h', 'p'])
+        if around:
+            around[-1].insert_after(tag)
     paragraphs = [(_odt_style(tag), tag.get_text()) for tag in content.find_all(['h', 'p'])]
-    title, author, language = [_tag_text(details.find(name)) for name in ('title', 'creator', 'language')]
+    # The other creator is whoever saved it last
+    author = _tag_text(details.find('initial-creator') or details.find('creator'))
+    title, language = [_tag_text(details.find(name)) for name in ('title', 'language')]
     return Book(title, author, language, chapters=_split_at_styles(paragraphs))
 
 def _odt_style(tag: Tag) -> str:
@@ -312,6 +325,8 @@ def _read_rtf(path: str) -> Book:
         source = f.read().decode('cp1252', errors='replace')
     # Table cells come out with a line between them
     text = rtf_to_text(source, errors='replace').replace('|', ' ')
+    # Emoji come out as two halves
+    text = text.encode('utf-16', 'surrogatepass').decode('utf-16', 'replace')
     title, author = [next(iter(re.findall(rf'{{\\{name} ([^{{}}\\]+)}}', source)), '') for name in ('title', 'author')]
     return Book(title, author, chapters=_split_at_headings(text.split('\n')))
 
@@ -338,6 +353,9 @@ def _fb2_book(data: bytes) -> Book:
     cover = _fb2_cover(soup, details)
     for link in body.find_all('a', type='note'):
         link.decompose()
+    # Here it's a name for some words, not a style sheet
+    for tag in body.find_all('style'):
+        tag.unwrap()
     titles = []
     for section in body.find_all('section'):
         title = section.find('title', recursive=False)
@@ -353,13 +371,18 @@ def _fb2_cover(soup: BeautifulSoup, details: Tag) -> Optional[bytes]:
     image = page.find('image') if page else None
     link = next((value for name, value in image.attrs.items() if name.endswith('href')), '') if image else ''
     data = soup.find('binary', id=link.lstrip('#')) if link else None
-    return _open_picture(base64.b64decode(data.get_text())) if data else None
+    try:
+        return _open_picture(base64.b64decode(data.get_text())) if data else None
+    except ValueError as e:
+        logger.error(f"Failed to read the cover: {e}")
+        return None
 
 def _read_markdown(path: str) -> Book:
     with open(path, 'rb') as f:
         text = _decode(f.read()).replace('\r\n', '\n')
     settings = MARKDOWN_SETTINGS.match(text)
-    book = _html_book(BeautifulSoup(MarkdownIt().enable('table').render(MARKDOWN_SETTINGS.sub('', text)), 'html.parser'))
+    text = MARKDOWN_LINK.sub(r'\1', MARKDOWN_NOTES.sub('', MARKDOWN_SETTINGS.sub('', text)))
+    book = _html_book(BeautifulSoup(MarkdownIt().enable('table').render(text), 'html.parser'))
     if settings:
         book.title, book.author = [next(iter(re.findall(rf'^{name}: *["\']?(.*?)["\']?$', settings.group(), re.MULTILINE)), '') for name in ('title', 'author')]
     return book
@@ -369,7 +392,9 @@ def _read_kindle(path: str) -> Book:
     soup = BeautifulSoup(source.html(), 'html.parser')
     for tag in soup.select('[data-chapter]'):
         tag.insert_before(CHAPTER_MARK.format(tag['data-chapter']))
-    chapters = _split_at_marks(_html_text(soup), source.chapter_titles) if source.chapter_titles else _html_book(soup).chapters
+    # Some books have their chapters in smaller headings, the contents page knows which
+    names = {_tag_text(link) for link in soup.select('a[href^="kindle:pos"]')}
+    chapters = _split_at_marks(_html_text(soup), source.chapter_titles) if source.chapter_titles else _html_book(soup, names).chapters
     cover = source.cover()
     return Book(source.title, source.author, source.language, _open_picture(cover) if cover else None, chapters)
 
@@ -377,12 +402,12 @@ def _read_html(path: str) -> Book:
     with open(path, 'rb') as f:
         return _html_book(BeautifulSoup(f.read(), 'html.parser'))
 
-def _html_book(soup: BeautifulSoup) -> Book:
+def _html_book(soup: BeautifulSoup, names: Container[str] = ()) -> Book:
     title = soup.title.get_text() if soup.title else ''
-    headings = soup.find_all(['h1', 'h2'])
+    headings = [tag for tag in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']) if tag.name in ('h1', 'h2') or _tag_text(tag) in names]
     if not headings:
         return Book(title, chapters=_split_at_headings(_html_text(soup).split('\n')))
-    titles = [' '.join(heading.get_text(' ').split()) for heading in headings]
+    titles = [_tag_text(heading) for heading in headings]
     for number, heading in enumerate(headings):
         heading.insert_before(CHAPTER_MARK.format(number))
     return Book(title, chapters=_split_at_marks(_html_text(soup), titles))
@@ -404,7 +429,10 @@ def _html_text(soup: Tag) -> str:
     page = soup.body or soup
     # The file's own line breaks mean nothing, a bold word stays inside its sentence
     for words in page.find_all(string=True):
-        words.replace_with(re.sub(r'\s+', ' ', words))
+        line = re.sub(r'\s+', ' ', words)
+        # Replacing is slow in a long book
+        if line != words:
+            words.replace_with(line)
     for tag in page.find_all('hr'):
         tag.replace_with(f'\n{SCENE_BREAK}\n')
     for tag in page.find_all('br'):
@@ -412,7 +440,7 @@ def _html_text(soup: Tag) -> str:
     for tag in page.find_all(['td', 'th']):
         tag.append(' ')
     for tag in page.find_all(BLOCK_TAGS):
-        tag.insert_before('\n')
+        tag.insert(0, '\n')
         tag.append('\n')
     return page.get_text()
 
