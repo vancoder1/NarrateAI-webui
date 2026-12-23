@@ -2,8 +2,12 @@
     "narration": {
         "language": "a",
         "voice": "af_heart",
+        "mix": "",
+        "mix_amount": 30,
         "speed": 1.0,
+        "loudness": 0.1,
         "device": "auto",
+        "free_card": false,
         "format": "m4b",
         "pauses": {
             "sentence": 0.3,
@@ -14,6 +18,35 @@
         }
     },
     "words": [],
+    "reading": {
+        "titles": true,
+        "round_brackets": true,
+        "square_brackets": true
+    },
+    "files": {
+        "quality": 64000,
+        "name": "{title}"
+    },
+    "player": {
+        "back": 15,
+        "forward": 30,
+        "rewind": 0,
+        "next_chapter": true
+    },
+    "look": {
+        "page": "auto",
+        "accent": "stone",
+        "font": "plain",
+        "size": 100,
+        "width": 760,
+        "covers": 120
+    },
+    "library": {
+        "sort": "added"
+    },
+    "start": {
+        "browser": true
+    },
     "pace": {
         "cpu": 4,
         "cuda": 40

@@ -1,7 +1,7 @@
 import os
 import shutil
 from fractions import Fraction
-from typing import Callable, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 import av
 import soundfile as sf
@@ -16,15 +16,19 @@ FORMATS = {
     'm4b': 'One M4B with chapters',
     'mp3': 'One MP3',
     'mp3_chapters': 'An MP3 for every chapter',
+    'opus': 'One Opus, the smallest',
+    'flac': 'One FLAC, the best sound',
 }
-CODECS = {'.m4b': ('mp4', 'aac'), '.mp3': ('mp3', 'libmp3lame')}
-BIT_RATE = 64000
+CODECS = {'.m4b': ('mp4', 'aac'), '.mp3': ('mp3', 'libmp3lame'), '.opus': ('ogg', 'libopus'), '.flac': ('flac', 'flac')}
+# There is no place for a picture in them
+NO_COVERS = ['ogg']
 
-def export_book(book: Audiobook, kind: str, folder: str, progress: Callable[[float], None]) -> List[str]:
+def export_book(book: Audiobook, kind: str, folder: str, settings: Dict[str, Any], progress: Callable[[float], None]) -> List[str]:
     os.makedirs(folder, exist_ok=True)
     logger.info(f"Putting the {kind} together...")
-    path = os.path.join(folder, safe_name(book.title))
-    writer = _Writer(book, progress)
+    name = settings['name'].format(title=book.title, author=book.author) if book.author else book.title
+    path = os.path.join(folder, safe_name(name))
+    writer = _Writer(book, settings['quality'], progress)
     if kind != 'mp3_chapters':
         return [writer.write_file(free_path(path, f'.{kind}'), book.parts, {'title': book.title})]
     target = free_path(path)
@@ -39,8 +43,9 @@ def export_book(book: Audiobook, kind: str, folder: str, progress: Callable[[flo
     return [os.path.join(target, name) for name in names]
 
 class _Writer:
-    def __init__(self, book: Audiobook, progress: Callable[[float], None]):
+    def __init__(self, book: Audiobook, quality: int, progress: Callable[[float], None]):
         self.book = book
+        self.quality = quality
         self.progress = progress
         self.written = 0
 
@@ -51,8 +56,8 @@ class _Writer:
             if len({chapter for chapter, _ in parts}) > 1:
                 out.set_chapters(self._chapter_marks(parts))
             stream = out.add_stream(codec, rate=SAMPLE_RATE, layout='mono')
-            stream.codec_context.bit_rate = BIT_RATE
-            cover = self._cover_packet(out)
+            stream.codec_context.bit_rate = self.quality
+            cover = self._cover_packet(out) if container not in NO_COVERS else None
             if cover:
                 out.mux(cover)
             for frame in self._frames(parts):

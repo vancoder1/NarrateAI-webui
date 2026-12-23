@@ -19,6 +19,8 @@ NUMBERED = r'(?i:chapter|part|book|act|volume|capítulo|parte|libro|chapitre|par
 ROMAN_NUMBER = re.compile(rf'(?:(?m:^)({NUMBERED})(?=[IVX]\b|[IVXLC]{{2}})({ROMAN})(?=\s*(?:[.,:(—–-]|(?m:$))|\s+[A-ZÀ-ÖØ-Þ])|\b({NUMBERED})(?=[VX]\b|[IVXLC]{{2}})({ROMAN})(?!\w))')
 ROMAN_DIGITS = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100}
 # Kokoro spells out names in capitals, real short forms are nearly all under five letters
+ROUND_BRACKETS = re.compile(r'\s*[(（][^()（）\n]*[)）]')
+SQUARE_BRACKETS = re.compile(r'\s*[\[【][^\[\]【】\n]*[\]】]')
 CAPITALS = re.compile(r'\b(?=\w*[AEIOUY])[A-ZÀ-ÖØ-Þ]{5,}\b')
 
 # What to say and the seconds of silence after it
@@ -35,6 +37,20 @@ def write_script(text: str, language: str, pauses: Dict[str, float], words: Word
         parts[-1].append(piece)
         length += len(piece[0])
     return parts
+
+def leave_out(text: str, reading: Dict[str, bool]) -> str:
+    if not reading['round_brackets']:
+        text = ROUND_BRACKETS.sub('', text)
+    if not reading['square_brackets']:
+        text = SQUARE_BRACKETS.sub('', text)
+    if reading['titles']:
+        return text
+    lines = [line.strip() for line in text.split('\n') if line.strip()]
+    first = next((number for number, line in enumerate(lines) if not _is_title(number, line)), len(lines))
+    return '\n'.join(lines[first:])
+
+def _is_title(number: int, line: str) -> bool:
+    return number < 2 and len(line) <= TITLE_LENGTH and not SENTENCE_END.search(line)
 
 def _readable(text: str) -> str:
     text = ROMAN_NUMBER.sub(lambda found: f'{found.group(1) or found.group(3)}{_roman_value(found.group(2) or found.group(4))}', text)
@@ -68,10 +84,9 @@ def _split_text(text: str, limit: int, pauses: Dict[str, float]) -> List[Piece]:
         # Dashes and stars alone make Kokoro mumble
         if not re.search(r'\w', paragraph):
             continue
-        is_title = number < 2 and len(paragraph) <= TITLE_LENGTH and not SENTENCE_END.search(paragraph)
         said = _pack(_sentences(paragraph), limit)
         pieces += [(words, pauses['sentence']) for words in said[:-1]]
-        pieces.append((said[-1], pauses['title' if is_title else 'paragraph']))
+        pieces.append((said[-1], pauses['title' if _is_title(number, paragraph) else 'paragraph']))
     if pieces:
         pieces[-1] = (pieces[-1][0], pauses['chapter'])
     return pieces

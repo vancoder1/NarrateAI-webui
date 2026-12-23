@@ -3,7 +3,7 @@ import json
 import os
 import threading
 import time
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from loguru import logger
 
@@ -50,6 +50,19 @@ class Config:
             section[last] = value
             write_json(self.settings_path, settings)
             # Only now, or trying again after a failed save would find nothing to save
+            self.settings = settings
+
+    def reset(self, keys: List[str]) -> None:
+        with SAVE_LOCK:
+            settings = copy.deepcopy(self.settings)
+            for key in keys:
+                section, last = key.rsplit('.', 1)
+                try:
+                    _find(settings, section).pop(last, None)
+                # Never changed, so there is nothing to take back
+                except KeyError:
+                    continue
+            write_json(self.settings_path, settings)
             self.settings = settings
 
 def read_json(path: str) -> Dict[str, Any]:

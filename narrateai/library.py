@@ -13,7 +13,7 @@ from narrateai.book import Book
 from narrateai.config import Config, read_json, replace_file, write_json
 from narrateai.errors import NarrateError
 from narrateai.narrator import SAMPLE_RATE
-from narrateai.script import Words, write_script
+from narrateai.script import Words, leave_out, write_script
 
 from loguru import logger
 
@@ -85,7 +85,8 @@ class Library:
     def add(self, book: Book, language: str, voice: str, speed: float, words: Words, kind: str) -> Audiobook:
         # The book's own words win over the ones for all books
         words = self.config.get('words') + words
-        chapters = [{'title': chapter.title, 'parts': write_script(chapter.text, language, self.config.get('narration.pauses'), words)}
+        narration, reading = self.config.get('narration'), self.config.get('reading')
+        chapters = [{'title': chapter.title, 'parts': write_script(leave_out(chapter.text, reading), language, narration['pauses'], words)}
                     for chapter in book.chapters if chapter.picked]
         chapters = [chapter for chapter in chapters if chapter['parts']]
         if not chapters:
@@ -100,7 +101,8 @@ class Library:
                 f.write(book.cover)
         write_json(os.path.join(f'{folder}.tmp', 'book.json'), {
             'title': book.title, 'author': book.author, 'added': time.time(),
-            'language': language, 'voice': voice, 'speed': speed, 'format': kind, 'chapters': chapters})
+            'language': language, 'voice': voice, 'speed': speed, 'loudness': narration['loudness'],
+            'format': kind, 'chapters': chapters})
         replace_file(f'{folder}.tmp', folder)
         return Audiobook(folder)
 
