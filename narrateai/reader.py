@@ -5,6 +5,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import pypdfium2 as pdfium
 from bs4 import BeautifulSoup
+from bs4.element import PreformattedString
 from docx import Document
 from ebooklib import epub
 from PIL import Image
@@ -27,6 +28,8 @@ CHAPTER_MARK = '\ue000{}\ue001'
 CHAPTER_MARKS = re.compile('\ue000(\\d+)\ue001')
 GUTENBERG_START = re.compile(r'\*\*\* ?START OF TH(?:E|IS) PROJECT GUTENBERG[^*]*\*\*\*')
 GUTENBERG_END = re.compile(r'\*\*\* ?END OF TH(?:E|IS) PROJECT GUTENBERG')
+# Letters no book in these goes without
+OLD_ENCODINGS = [('shift_jis', '[\u3041-\u3096]'), ('gb18030', '[的，。]'), ('big5', '[的，。]')]
 COVER_SIZE = (1000, 1500)
 
 def read_book(path: str) -> Book:
@@ -78,8 +81,16 @@ def _decode(data: bytes) -> str:
     try:
         return data.decode('utf-8-sig')
     except UnicodeDecodeError:
-        # Older Windows programs save text files like this
-        return data.decode('cp1252', errors='replace')
+        return data.decode(_old_encoding(data), errors='replace')
+
+def _old_encoding(data: bytes) -> str:
+    # Older programs save every language its own way and don't say which one it was
+    for encoding, common in OLD_ENCODINGS:
+        text = data.decode(encoding, errors='ignore')
+        if len(re.findall(common, text)) > len(text) / 50:
+            return encoding
+    letters = len(re.findall(rb'[\x80-\xffA-Za-z]', data))
+    return 'cp1251' if len(re.findall(rb'[\x80-\xff]', data)) > letters / 2 else 'cp1252'
 
 def _split_at_headings(lines: List[str]) -> List[Chapter]:
     chapters = [Chapter('', '')]
@@ -181,12 +192,15 @@ def _epub_contents(toc: list, depth: int = 0) -> Dict[str, List[Tuple[str, str]]
 
 def _epub_pages(item: epub.EpubItem, titles: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
     soup = BeautifulSoup(item.get_content(), 'html.parser')
+    marked: List[int] = []
     for number, (_, spot) in enumerate(titles):
         tag = soup.find(id=spot) if spot else None
-        if tag is not None and number > 0:
+        if tag is not None:
             tag.insert_before(CHAPTER_MARK.format(number))
+            marked.append(number)
     first, *rest = CHAPTER_MARKS.split(_html_text(soup))
-    title = titles[0][0] if titles else ''
+    # What comes before the first title is the end of the chapter in the last file
+    title = titles[0][0] if titles and 0 not in marked else ''
     if not titles:
         heading = soup.find(['h1', 'h2'])
         title = heading.get_text(' ') if heading else ''
@@ -228,8 +242,8 @@ def _read_docx(path: str) -> Book:
             chapters.append(Chapter(paragraph.text, paragraph.text))
         else:
             chapters[-1].text += f'\n{paragraph.text}'
-    if len(chapters) == 1:
-        chapters = _split_at_headings(chapters[0].text.split('\n'))
+    if not any(paragraph.style.name == 'Heading 1' for paragraph in document.paragraphs):
+        chapters = _split_at_headings([paragraph.text for paragraph in document.paragraphs])
     details = document.core_properties
     return Book(details.title or '', details.author or '', chapters=_drop_empty_headings(chapters))
 
@@ -251,6 +265,9 @@ def _html_text(soup: BeautifulSoup) -> str:
     for tag in soup.find_all('sup'):
         if re.fullmatch(r'\W*\d*\W*', tag.get_text()):
             tag.decompose()
+    # Comments and the like count as text for BeautifulSoup
+    for note in soup.find_all(string=lambda text: isinstance(text, PreformattedString)):
+        note.extract()
     page = soup.body or soup
     # The file's own line breaks mean nothing, a bold word stays inside its sentence
     for words in page.find_all(string=True):
@@ -259,6 +276,8 @@ def _html_text(soup: BeautifulSoup) -> str:
         tag.replace_with(f'\n{SCENE_BREAK}\n')
     for tag in page.find_all('br'):
         tag.replace_with('\n')
+    for tag in page.find_all(['td', 'th']):
+        tag.append(' ')
     for tag in page.find_all(BLOCK_TAGS):
         tag.insert_before('\n')
         tag.append('\n')
