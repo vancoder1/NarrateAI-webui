@@ -1,57 +1,86 @@
-import os
-import re
-from typing import Callable, Optional
+import threading
+from typing import Dict, List
 
-import soundfile as sf
+import numpy as np
 import torch
+from httpx import HTTPError
 from kokoro import KPipeline
 
-from narrateai.config import Config, replace_file
+from narrateai.config import Config
 from narrateai.errors import NarrateError
+from narrateai.script import Piece
 
 from loguru import logger
 
 SAMPLE_RATE = 24000
 REPO_ID = 'hexgrad/Kokoro-82M'
-SENTENCE_END = r'(?<!\w\.\w.)(?<![A-Z][a-z]\.)(?<=\.|\?|\!|։|۔|。)\s'
+MAX_SOUNDS = 510
+# Quieter than this is silence
+SILENCE = 0.01
+EDGE = int(0.03 * SAMPLE_RATE)
+# About as loud as a store audiobook, with room left for the loudest word
+VOLUME = 0.1
+PEAK = 0.9
 
 class Narrator:
     def __init__(self, config: Config):
         self.config = config
-        self.pipeline: Optional[KPipeline] = None
+        self.pipelines: Dict[str, KPipeline] = {}
+        # Hearing a voice while a book is being narrated uses the same model
+        self.lock = threading.Lock()
 
     def _initialize_pipeline(self, language: str) -> KPipeline:
+        logger.info(f"Loading Kokoro for language {language} on {self.device()}...")
+        loaded = next(iter(self.pipelines.values()), None)
+        if loaded:
+            return KPipeline(repo_id=REPO_ID, lang_code=language, model=loaded.model)
+        return KPipeline(repo_id=REPO_ID, lang_code=language, device=self.device())
+
+    def device(self) -> str:
         device = self.config.get('narration.device')
         if device == 'auto':
-            device = 'cuda' if torch.cuda.is_available() else 'cpu'
-        logger.info(f"Loading Kokoro on {device}...")
-        try:
-            return KPipeline(repo_id=REPO_ID, lang_code=language, device=device)
-        except (RuntimeError, OSError) as e:
-            logger.error(f"Failed to load Kokoro: {e}")
-            raise NarrateError(f"The voice model didn't load: {e}")
+            return 'cuda' if torch.cuda.is_available() else 'cpu'
+        return device
 
     def forget(self) -> None:
-        self.pipeline = None
+        with self.lock:
+            self.pipelines = {}
 
-    def narrate(self, text: str, name: str, progress: Callable[[float], None]) -> str:
-        if self.pipeline is None:
-            self.pipeline = self._initialize_pipeline(self.config.get('narration.language'))
-        path = self._free_path(name)
-        sentences = [sentence for sentence in re.split(SENTENCE_END, text) if sentence.strip()]
-        with sf.SoundFile(f'{path}.part', 'w', SAMPLE_RATE, 1, format='WAV') as file:
-            speech = self.pipeline(sentences, voice=self.config.get('narration.voice'), speed=self.config.get('narration.speed'))
-            for result in speech:
-                file.write(result.audio.numpy())
-                progress((result.text_index + 1) / len(sentences))
-        replace_file(f'{path}.part', path)
-        return path
+    def speak(self, text: str, language: str, voice: str, speed: float) -> np.ndarray:
+        try:
+            with self.lock:
+                if language not in self.pipelines:
+                    self.pipelines[language] = self._initialize_pipeline(language)
+                audio = self._say(self.pipelines[language], text, voice, speed)
+        except (RuntimeError, OSError, HTTPError) as e:
+            logger.error(f"Failed to speak: {e}")
+            raise NarrateError(f"The voice didn't work: {e}")
+        return _trim(audio)
 
-    def _free_path(self, name: str) -> str:
-        folder = self.config.get('paths.outputs')
-        os.makedirs(folder, exist_ok=True)
-        path, number = os.path.join(folder, f'{name}.wav'), 2
-        while os.path.exists(path):
-            path = os.path.join(folder, f'{name} {number}.wav')
-            number += 1
-        return path
+    def _say(self, pipeline: KPipeline, text: str, voice: str, speed: float) -> np.ndarray:
+        sounds = pipeline.g2p(text)[0]
+        if not sounds:
+            return np.zeros(0, np.float32)
+        if len(sounds) > MAX_SOUNDS and len(text) > 1:
+            middle = text.rfind(' ', 1, len(text) // 2 + 1)
+            middle = middle if middle > 0 else len(text) // 2
+            return np.concatenate([self._say(pipeline, half, voice, speed) for half in (text[:middle], text[middle:])])
+        speech = pipeline.generate_from_tokens(sounds[:MAX_SOUNDS], voice=voice, speed=speed)
+        return np.concatenate([result.audio.cpu().numpy() for result in speech])
+
+    def narrate(self, pieces: List[Piece], language: str, voice: str, speed: float) -> np.ndarray:
+        audio = []
+        for text, pause in pieces:
+            audio += [self.speak(text, language, voice, speed), np.zeros(int(pause * SAMPLE_RATE), np.float32)]
+        return even_volume(np.concatenate(audio))
+
+def _trim(audio: np.ndarray) -> np.ndarray:
+    loud = np.flatnonzero(np.abs(audio) > SILENCE)
+    return audio[max(loud[0] - EDGE, 0):loud[-1] + EDGE] if len(loud) else audio[:0]
+
+def even_volume(audio: np.ndarray) -> np.ndarray:
+    # Pauses would make a part look quieter than it is
+    loud = audio[np.abs(audio) > SILENCE]
+    if not len(loud):
+        return audio
+    return audio * min(VOLUME / np.sqrt(np.mean(loud ** 2)), PEAK / np.abs(audio).max())

@@ -3,46 +3,87 @@
         "language": "a",
         "voice": "af_heart",
         "speed": 1.0,
-        "device": "auto"
+        "device": "auto",
+        "format": "m4b",
+        "pauses": {
+            "sentence": 0.3,
+            "paragraph": 0.6,
+            "title": 1.2,
+            "scene": 1.5,
+            "chapter": 2.0
+        }
+    },
+    "words": [],
+    "pace": {
+        "cpu": 4,
+        "cuda": 40
     },
     "paths": {
+        "library": "data/library",
         "outputs": "outputs"
     },
     "languages": {
         "a": {
             "name": "English (American)",
+            "code": "en",
+            "letters_per_second": 16,
+            "sample": "The lamp was already lit when she reached the top of the stairs. Nobody else had a key.",
             "voices": ["af_heart", "af_bella", "af_nicole", "af_aoede", "af_kore", "af_sarah", "am_fenrir", "am_michael", "am_puck", "af_alloy", "af_nova", "af_sky", "af_jessica", "af_river", "am_echo", "am_eric", "am_liam", "am_onyx", "am_santa", "am_adam"]
         },
         "b": {
             "name": "English (British)",
+            "code": "en-gb",
+            "letters_per_second": 16,
+            "sample": "The lamp was already lit when she reached the top of the stairs. Nobody else had a key.",
             "voices": ["bf_emma", "bf_isabella", "bm_fable", "bm_george", "bm_lewis", "bf_alice", "bf_lily", "bm_daniel"]
         },
         "e": {
             "name": "Spanish",
+            "code": "es",
+            "letters_per_second": 17,
+            "sample": "La lámpara ya estaba encendida cuando ella llegó arriba. Nadie más tenía la llave.",
             "voices": ["ef_dora", "em_alex", "em_santa"]
         },
         "f": {
             "name": "French",
+            "code": "fr",
+            "letters_per_second": 18,
+            "sample": "La lampe était déjà allumée quand elle arriva en haut. Personne d'autre n'avait la clé.",
             "voices": ["ff_siwis"]
         },
         "h": {
             "name": "Hindi",
+            "code": "hi",
+            "letters_per_second": 11,
+            "sample": "जब वह ऊपर पहुँची, दीपक पहले से जल रहा था। चाबी किसी और के पास नहीं थी।",
             "voices": ["hf_alpha", "hf_beta", "hm_omega", "hm_psi"]
         },
         "i": {
             "name": "Italian",
+            "code": "it",
+            "letters_per_second": 16,
+            "sample": "La lampada era già accesa quando lei arrivò in cima. Nessun altro aveva la chiave.",
             "voices": ["if_sara", "im_nicola"]
         },
         "j": {
             "name": "Japanese",
+            "code": "ja",
+            "letters_per_second": 5.4,
+            "sample": "上に着くと、もう明かりがついていた。鍵を持っている人は、ほかにいなかった。",
             "voices": ["jf_alpha", "jf_gongitsune", "jf_tebukuro", "jf_nezumi", "jm_kumo"]
         },
         "p": {
             "name": "Portuguese (Brazilian)",
+            "code": "pt",
+            "letters_per_second": 16.5,
+            "sample": "A lâmpada já estava acesa quando ela chegou ao topo. Mais ninguém tinha a chave.",
             "voices": ["pf_dora", "pm_alex", "pm_santa"]
         },
         "z": {
             "name": "Chinese (Mandarin)",
+            "code": "zh",
+            "letters_per_second": 4.3,
+            "sample": "她走到楼顶时，灯已经亮了。别人都没有钥匙。",
             "voices": ["zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang"]
         }
     }
