@@ -86,7 +86,7 @@ class Library:
         # The book's own words win over the ones for all books
         words = self.config.get('words') + words
         narration, reading = self.config.get('narration'), self.config.get('reading')
-        chapters = [{'title': chapter.title, 'parts': write_script(leave_out(chapter.text, reading), language, narration['pauses'], words)}
+        chapters = [{'title': chapter.title, 'parts': write_script(leave_out(chapter.text, chapter.title if chapter.is_named else '', reading), language, narration['pauses'], words)}
                     for chapter in book.chapters if chapter.picked]
         chapters = [chapter for chapter in chapters if chapter['parts']]
         if not chapters:

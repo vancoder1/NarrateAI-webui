@@ -30,6 +30,8 @@ class Chapter:
     title: str
     text: str
     picked: bool = True
+    # Without a name of its own it's called like its first words, and those are part of the text
+    is_named: bool = True
 
 @dataclass
 class Book:

@@ -70,9 +70,10 @@ def _finish_chapters(chapters: List[Chapter]) -> List[Chapter]:
     for number, chapter in enumerate(chapters, 1):
         # Project Gutenberg wraps every book in its license
         text = GUTENBERG_START.split(GUTENBERG_END.split(clean_text(chapter.text))[0])[-1].strip()
-        title = ' '.join(clean_text(chapter.title).split())[:100] or _first_words(text) or f'Part {number}'
+        name = ' '.join(clean_text(chapter.title).split())[:100]
+        title = name or _first_words(text) or f'Part {number}'
         if text:
-            finished.append(Chapter(title, text, is_worth_reading(title) and not is_small_print(text)))
+            finished.append(Chapter(title, text, is_worth_reading(title) and not is_small_print(text), bool(name)))
     # Never a book with nothing ticked
     if finished and not any(chapter.picked for chapter in finished):
         for chapter in finished:
