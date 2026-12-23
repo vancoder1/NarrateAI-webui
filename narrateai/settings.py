@@ -25,8 +25,13 @@ class SettingsTab:
         self.config = config
         self.narrator = narrator
         self.fields: Dict[str, gr.components.Component] = {}
+        # The parts of the page that change with their settings
+        self.shown: Dict[str, gr.HTML] = {}
+        # What the boxes had in them when they were filled or saved
+        self.filled: Dict[str, gr.State] = {}
 
-    def build(self, ui: gr.Blocks, look: gr.HTML) -> None:
+    def build(self, ui: gr.Blocks, look: gr.HTML, player: gr.HTML) -> None:
+        self.shown = {'look': look, 'player': player}
         gr.Markdown('Everything here is saved as you change it. What changes the sound counts for the next books you make.', elem_classes='hint')
         with gr.Tabs(elem_id='sections'):
             for name, build in [('Look', self._build_look), ('Reading', self._build_reading), ('Sound', self._build_sound),
@@ -36,12 +41,9 @@ class SettingsTab:
         reset_button = gr.Button('Put all settings back', size='sm')
         gr.Markdown('Your names and words, and the folder for your audiobooks stay.', elem_classes='hint')
 
-        fields = list(self.fields.values())
-        looks = [field for key, field in self.fields.items() if key.startswith('look.')]
-        # After the save, both listen to the same change and run in order
-        gr.on([field.input for field in looks], self._look, None, look, show_progress='hidden', trigger_mode='always_last')
-        ui.load(self.values, None, fields, show_progress='hidden').then(self._look, None, look, show_progress='hidden')
-        reset_button.click(show_errors(self.reset), None, None).then(self.values, None, fields).then(self._look, None, look)
+        everything = [*self.fields.values(), *self.filled.values(), *self.shown.values()]
+        ui.load(self.values, None, everything, show_progress='hidden')
+        reset_button.click(show_errors(self.reset), None, None).then(self.values, None, everything)
 
     def _build_look(self) -> None:
         self._add('look.page', gr.Radio(PAGES, label='Page'))
@@ -57,9 +59,8 @@ class SettingsTab:
         self._add('reading.square_brackets', gr.Checkbox(label='Read what is in [square brackets]', info='Often notes from the editor.'))
         gr.Markdown('How to say names and words in every book. A word in small letters also counts with a capital.', elem_classes='hint')
         words = words_box()
-        self._add('words', words, self.save_words)
         # Pasting and deleting don't count as input in Gradio
-        words.blur(show_errors(self.save_words), words, None, show_progress='hidden')
+        self._add_box('words', words, self.save_words, [words.input, words.blur])
 
     def _build_sound(self) -> None:
         self._add('narration.loudness', gr.Radio(LOUDNESS, label='Loudness'))
@@ -76,8 +77,7 @@ class SettingsTab:
         self._add('files.quality', gr.Radio(QUALITIES, label='Quality', info='Normal is about 30 MB an hour, Best twice that. FLAC is always the best.'))
         self._add('files.name', gr.Radio(FILE_NAMES, label='Name of the file'))
         folder = gr.Textbox(label='Folder for your audiobooks', info='Files that are already made stay where they are.', max_lines=1)
-        self.fields['paths.outputs'] = folder
-        gr.on([folder.blur, folder.submit], show_errors(self.save_folder), folder, None, show_progress='hidden')
+        self._add_box('paths.outputs', folder, self.save_folder, [folder.blur, folder.submit])
 
     def _build_player(self) -> None:
         with gr.Row():
@@ -94,14 +94,37 @@ class SettingsTab:
 
     def _add(self, key: str, field: gr.components.Component, save: Optional[Callable[[Any], None]] = None) -> None:
         self.fields[key] = field
+        section = key.split('.')[0]
+        is_slider = isinstance(field, gr.Slider)
+
+        def change(value: Any) -> Optional[gr.HTML]:
+            # Typing 1000 sends 1, 10 and 100 on the way
+            if not is_slider or value is not None and field.minimum <= value <= field.maximum:
+                (save or (lambda value: self.config.set(key, value)))(value)
+            return self._options(section) if section in self.shown else None
+
         # A slider sends every step on the way, only the last one matters
-        field.input(show_errors(save or (lambda value: self.config.set(key, value))), field, None, show_progress='hidden', trigger_mode='always_last')
+        field.input(show_errors(change), field, self.shown.get(section), show_progress='hidden', trigger_mode='always_last', preprocess=not is_slider)
+
+    def _add_box(self, key: str, box: gr.Textbox, save: Callable[[str], None], events: List[Callable]) -> None:
+        self.fields[key], self.filled[key] = box, gr.State()
+
+        def change(text: str, filled: str) -> str:
+            # Clicking in and out would undo what another tab saved
+            if text != filled:
+                save(text)
+            return text
+
+        gr.on(events, show_errors(change), [box, self.filled[key]], self.filled[key], show_progress='hidden', trigger_mode='always_last')
 
     def values(self) -> List[Any]:
-        return [write_words(self.config.get(key)) if key == 'words' else self.config.get(key) for key in self.fields]
+        return [self._value(key) for key in [*self.fields, *self.filled]] + [self._options(section) for section in self.shown]
 
-    def _look(self) -> gr.HTML:
-        return gr.HTML(look=self.config.get('look'))
+    def _value(self, key: str) -> Any:
+        return write_words(self.config.get(key)) if key == 'words' else self.config.get(key)
+
+    def _options(self, section: str) -> gr.HTML:
+        return gr.HTML(options=self.config.get(section))
 
     def save_words(self, lines: str) -> None:
         self.config.set('words', read_words(lines))

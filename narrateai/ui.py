@@ -10,7 +10,7 @@ from urllib.parse import quote
 import gradio as gr
 import numpy as np
 
-from narrateai.book import Book, Chapter
+from narrateai.book import Book
 from narrateai.cleaner import clean_text
 from narrateai.config import Config
 from narrateai.errors import NarrateError
@@ -64,15 +64,15 @@ class App:
         # No usage reports to Gradio
         with gr.Blocks(title='NarrateAI', analytics_enabled=False) as ui:
             gr.Markdown('# NarrateAI', elem_id='logo')
-            look = gr.HTML(js_on_load=_page('look.js'), elem_id='look', look=self.config.get('look'))
+            look = gr.HTML(js_on_load=_page('look.js'), elem_id='look', options=self.config.get('look'))
             open_id = gr.State('')
             with gr.Tabs() as tabs:
                 with gr.Tab('New audiobook', id=NEW_TAB):
                     make_button, make_inputs = self._build_new_tab(ui)
                 with gr.Tab('Library', id=LIBRARY_TAB) as library_tab:
-                    shown = self._build_library_tab(ui, open_id, library_tab)
+                    player, shown = self._build_library_tab(ui, open_id, library_tab)
                 with gr.Tab('Settings'):
-                    SettingsTab(self.config, self.narrator).build(ui, look)
+                    SettingsTab(self.config, self.narrator).build(ui, look, player)
             make_button.click(show_errors(self.make), make_inputs, [tabs, open_id]).success(show_errors(self.show_library), open_id, shown)
         return ui
 
@@ -123,7 +123,7 @@ class App:
         gr.on([chapters.change, language.change, speed.change], self.guess, [book, chapters, language, speed], guess, show_progress='hidden')
         return make_button, [book, fixing, text, title, author, *voices, speed, chapters, words, kind]
 
-    def _build_library_tab(self, ui: gr.Blocks, open_id: gr.State, tab: gr.Tab) -> List[gr.components.Component]:
+    def _build_library_tab(self, ui: gr.Blocks, open_id: gr.State, tab: gr.Tab) -> Tuple[gr.HTML, List[gr.components.Component]]:
         seen = gr.State()
         with gr.Row():
             search = gr.Textbox('', label='Find a book', placeholder='Title or author', max_lines=1)
@@ -171,7 +171,7 @@ class App:
         keep_button.click(self.stop_asking, None, asking)
         sure_button.click(show_errors(self.delete), open_id, open_id).then(show_errors(self.show_library), opened, shown)
         gr.Timer(STATUS_SECONDS).tick(self.keep_up, opened + [seen], shown + [seen], show_progress='hidden')
-        return shown
+        return player, shown
 
     def last_choices(self) -> List[Any]:
         narration = self.config.get('narration')
@@ -404,7 +404,7 @@ def _page(name: str) -> str:
 
 def _with_text(book: Book, number: int, text: str) -> Book:
     chapters = list(book.chapters)
-    chapters[number] = Chapter(chapters[number].title, clean_text(text), chapters[number].picked)
+    chapters[number] = dataclasses.replace(chapters[number], text=clean_text(text))
     return dataclasses.replace(book, chapters=chapters)
 
 def _plain(text: str) -> str:

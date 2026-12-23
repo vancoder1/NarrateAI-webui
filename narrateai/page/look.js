@@ -1,7 +1,7 @@
 const system = matchMedia('(prefers-color-scheme: dark)');
 
 function apply() {
-    const look = props.look;
+    const look = props.options;
     const isDark = look.page === 'dark' || (look.page === 'auto' && system.matches);
     document.body.classList.toggle('dark', isDark);
     document.body.dataset.page = look.page;
@@ -13,5 +13,5 @@ function apply() {
 }
 
 system.addEventListener('change', apply);
-watch('look', apply);
+watch('options', apply);
 apply();

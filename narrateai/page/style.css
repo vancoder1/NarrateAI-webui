@@ -78,6 +78,11 @@ body[data-page="paper"] {
     padding-right: 0;
 }
 
+/* Gradio puts the lists where the page would be without the zoom */
+.options {
+    zoom: calc(1 / var(--page-size, 1));
+}
+
 /* The mouse on it hides that it's picked in the dark */
 input:checked:hover {
     background-color: var(--checkbox-background-color-selected) !important;
@@ -245,7 +250,6 @@ button[role="tab"][aria-selected="true"] {
 }
 
 .player-buttons {
-    flex-wrap: nowrap;
     justify-content: center;
     margin: 0.5rem 0;
 }

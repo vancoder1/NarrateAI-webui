@@ -101,8 +101,15 @@ function goTo(newChapter, newPart, seconds, isPlaying) {
     showTime();
 }
 
+function stopSleepTimer() {
+    sleepAt = 0;
+    find('sleep').value = '';
+}
+
 function play() {
-    if (isResuming) audio.currentTime = Math.max(0, audio.currentTime - props.options.rewind);
+    // Ran out during a pause, whoever plays again is awake
+    if (sleepAt && Date.now() > sleepAt) stopSleepTimer();
+    if (isResuming && props.options.rewind) seek(chapterTime() - props.options.rewind);
     isResuming = false;
     audio.play().catch((error) => {
         // Going to another part before this one loaded, nothing is wrong
@@ -225,8 +232,7 @@ audio.addEventListener('timeupdate', () => {
     if (!book) return;
     showTime();
     if (sleepAt && Date.now() > sleepAt) {
-        sleepAt = 0;
-        find('sleep').value = '';
+        stopSleepTimer();
         audio.pause();
     }
     if (!audio.paused && Date.now() - savedAt > SAVE_SECONDS * 1000) save();
