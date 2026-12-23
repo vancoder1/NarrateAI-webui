@@ -81,6 +81,7 @@ button[role="tab"][aria-selected="true"] {
     border: 0;
     background: none;
     color: var(--body-text-color);
+    font-weight: normal;
     text-align: left;
     cursor: pointer;
 }
@@ -203,6 +204,7 @@ button[role="tab"][aria-selected="true"] {
     border-bottom: 1px solid var(--border-color-primary);
     background: none;
     color: var(--body-text-color);
+    font-weight: normal;
     text-align: left;
     cursor: pointer;
 }

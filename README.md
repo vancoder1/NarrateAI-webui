@@ -1,50 +1,29 @@
 # NarrateAI-webui: Audiobook Generator 🎧📚
 
-NarrateAI-webui is a user-friendly tool that leverages the power of **Kokoro TTS** to convert your documents and books into high-quality audiobooks. With its intuitive Gradio web interface, you can effortlessly upload files in various formats and receive a polished audiobook ready for listening.
+NarrateAI turns your books into audiobooks with **Kokoro TTS**. It runs on your own PC, your books never leave it.
 
-<img width="1280" alt="NarrateAI Web UI Screenshot" src="https://github.com/user-attachments/assets/bfa24f3a-50f5-4a19-ba6e-a63cd9aa40d4">
+<p>
+    <img width="49%" alt="A book opened in NarrateAI, with its cover, voice and chapters" src="docs/new_audiobook.png">
+    <img width="49%" alt="The library with a player" src="docs/library.png">
+</p>
 
-## ✨ What's New in this Major Update?
+## 🌟 Features
 
-*   **🚀 Upgraded TTS Engine**: Now powered by **Kokoro TTS** (`hexgrad/Kokoro-82M`) for diverse voice options and high-quality audio synthesis.
-*   **📄 Expanded File Format Support**: Convert a wider range of documents! We now support:
-    *   Plain Text (`.txt`)
-    *   PDF (`.pdf`)
-    *   EPUB (`.epub`)
-    *   Microsoft Word (`.docx`)
-    *   HTML (`.html`, `.htm`)
-*   **⚙️ Enhanced Customization via UI**:
-    *   A dedicated "Settings" tab in the web UI allows you to easily select language, voice, speaking speed, and processing device (CPU/CUDA).
-    *   Changes are saved to `config/config.json` and the TTS engine re-initializes on the fly.
-*   **🔧 Flexible Configuration**: The `config/config.json` file provides advanced control over Kokoro TTS defaults and available voice mappings.
-*   **🔄 Easy Updates**: The update script gets the latest version.
-
-## 🌟 Core Features
-
-*   **Multi-Format Upload**: Seamlessly upload your documents in TXT, PDF, EPUB, DOCX, and HTML formats.
-*   **High-Quality Local TTS**: Utilizes Kokoro TTS for efficient and excellent text-to-speech conversion directly on your machine.
-*   **Intuitive Web Interface**: A clean and simple Gradio UI for easy operation.
-    *   **Audiobook Generator Tab**: Upload your document and start the generation process.
-    *   **Settings Tab**: Fine-tune TTS parameters like language, specific voice, speech rate, and choose between CPU or GPU (CUDA) for processing.
-*   **Customizable Audio Output**:
-    *   Select preferred language and voice from available options.
-    *   Adjust speaking speed (0.1x to 2.0x).
-*   **Automatic Output**: Generated audiobooks are saved in `.wav` format directly into the `outputs/` directory (e.g., `outputs/your-file-name.wav`).
-*   **Detailed Logging**: Comprehensive logs are stored in the `logs/` directory for monitoring and troubleshooting.
+*   **📄 Your books**: EPUB, PDF, DOCX, TXT and HTML. The title, author, cover, language and chapters are found by themselves.
+*   **✂️ Only what you want to hear**: Pick the chapters. Contents, copyright pages and indexes are left out until you tick them. Page numbers, repeated headers, footnote marks, links and code aren't read.
+*   **📝 Your changes**: Look through the text and fix it first, and tell NarrateAI how to say names and words.
+*   **🗣️ 54 voices**: English, Spanish, French, Hindi, Italian, Japanese, Portuguese and Chinese. Hear any of them before you start.
+*   **🎵 Sounds like an audiobook**: Even volume, and pauses between paragraphs, scenes and chapters.
+*   **▶️ Listen right away**: The first minutes play while the rest is being made. The library remembers your place in every book.
+*   **⏸️ Stop any time**: Close the page and it goes on. Turn the PC off and **Carry on** later, only the last minute is made again.
+*   **📱 Files for any player**: One M4B with chapters and a cover, one MP3, or an MP3 for every chapter.
 
 ## 🖥️ System Requirements
 
-### Minimum Requirements:
-*   **RAM**: 8GB
-*   **Free Disk Space**: 1GB (plus space for generated audiobooks and TTS models)
-
-### Recommended Requirements:
-*   **RAM**: 16GB
-*   **Free Disk Space**: 2GB+
-
-#### Notes:
-*   **GPU Support**: An NVIDIA GPU with CUDA support is recommended for optimal performance and faster processing. CPU-only mode is also available.
-*   **OS**: Windows, Linux and macOS on Apple silicon. Mostly tried on Windows.
+*   **OS**: Windows, Linux or macOS on Apple silicon. Mostly tried on Windows.
+*   **RAM**: 8 GB, 16 GB is better.
+*   **Disk**: About 8 GB with an NVIDIA card, 3 GB without. An hour of audio takes about 85 MB in the library and 30 MB as a file.
+*   **Graphics card**: Not needed. A 10 hour book takes about 20 minutes on an RTX 4060 laptop and 2.5 hours on its processor.
 
 ## 🚀 Installation
 
@@ -68,12 +47,19 @@ An older install made with Conda isn't used anymore, `conda env remove -n narrat
 ## 📖 Usage
 
 1. Run the start script. NarrateAI opens in your browser.
-2. Pick the language, voice and speed in **Settings**.
-3. Drop a book in **Audiobook** and press **Make the audiobook**. It's saved in `outputs/`.
+2. Drop a book in **New audiobook**. Check the title, voice and chapters.
+3. Press **Make the audiobook**. It opens in **Library**, where you can listen while it's being made.
+4. The finished file is in `outputs/`. For another format, open the book in **Library** and press **Make this file**.
+
+Deleting a book in **Library** keeps its files in `outputs/`.
+
+### Names and words
+
+Write one on a line under **How to say names and words**, like `Hermione = Her my oh nee`, and press **Hear them**. The ones in **Settings** are for every book.
 
 ## 🔧 Configuration
 
-`config/config.json` has the defaults. What you change on the page is saved in `config/settings.json`, so updates never touch it.
+`config/config.json` has the defaults, like the length of the pauses. What you change on the page is saved in `config/settings.json`, so updates never touch it.
 
 NarrateAI picks PyTorch for your graphics card by itself. To pick it yourself, set `NARRATE_TORCH` to `cpu`, `cu126` or `cu132` before you run the start script.
 
@@ -81,13 +67,16 @@ NarrateAI picks PyTorch for your graphics card by itself. To pick it yourself, s
 
 Run `update_windows.bat`, `update_macos.command` or `bash update.sh`. It uses git if you cloned, or downloads the latest version if you didn't. Your audiobooks and settings are kept.
 
+## ❓ When something goes wrong
+
+*   **There is no text in this file**: The PDF is made of pictures of pages. It has to go through a text recognition program first.
+*   **The wrong chapters**: Books without real headings come as one chapter. Look through the text and delete what you don't want.
+*   **It's slow**: The start script says when it doesn't find a new enough NVIDIA driver. Update the driver and start again.
+*   **Anything else**: The log is in `logs/narrateai.log`.
+
 ## 🤝 Contributing
 
-Contributions are highly welcome! If you have ideas, suggestions, feature requests, or find bugs, please:
-1.  Open an issue on the GitHub repository to discuss the change.
-2.  Fork the repository, make your changes, and submit a pull request.
-
-Please ensure your code follows the existing style.
+Bug reports, ideas and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 📜 License
 
