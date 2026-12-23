@@ -17,7 +17,7 @@ NarrateAI-webui is a user-friendly tool that leverages the power of **Kokoro TTS
     *   A dedicated "Settings" tab in the web UI allows you to easily select language, voice, speaking speed, and processing device (CPU/CUDA).
     *   Changes are saved to `config/config.json` and the TTS engine re-initializes on the fly.
 *   **🔧 Flexible Configuration**: The `config/config.json` file provides advanced control over Kokoro TTS defaults and available voice mappings.
-*   **🔄 Easy Updates**: Keep your NarrateAI-webui up-to-date with the new `update.bat` script.
+*   **🔄 Easy Updates**: The update script gets the latest version.
 
 ## 🌟 Core Features
 
@@ -44,92 +44,42 @@ NarrateAI-webui is a user-friendly tool that leverages the power of **Kokoro TTS
 
 #### Notes:
 *   **GPU Support**: An NVIDIA GPU with CUDA support is recommended for optimal performance and faster processing. CPU-only mode is also available.
-*   **OS Compatibility**: Primarily developed and tested on Windows. Linux and macOS may work but have not been formally tested.
+*   **OS**: Windows, Linux and macOS on Apple silicon. Mostly tried on Windows.
 
 ## 🚀 Installation
 
-### Prerequisites
+You don't need Python, Conda, Git or FFmpeg. The start script installs what is missing the first time you run it.
 
-1.  **Python 3.8+**: Ensure Python is installed. Download from [python.org](https://www.python.org/). We recommend Python 3.12.x as used in the installer.
-2.  **CUDA Toolkit** (Optional, for GPU acceleration): If you plan to use an NVIDIA GPU, install the appropriate CUDA Toolkit. Download from [NVIDIA Developer](https://developer.nvidia.com/cuda-toolkit). The installer provides options for different CUDA versions.
-3.  **Miniconda/Anaconda**: A Conda environment is used for managing dependencies. Download Miniconda from [docs.anaconda.com](https://docs.anaconda.com/free/miniconda/index.html). **Ensure you check "Add to PATH" during installation.**
-
-### Steps
-
-1.  **Clone the Repository**:
+1. **Get NarrateAI**: press **Code** > **Download ZIP** and unzip it, or clone it:
     ```sh
     git clone https://github.com/vancoder1/NarrateAI-webui.git
     cd NarrateAI-webui
     ```
 
-2.  **Run the Installer**:
-    Execute the `install.bat` script. This will:
-    *   Create a Conda environment named `narrate`.
-    *   Install Python.
-    *   Install all necessary dependencies from `requirements.txt`.
-    *   Prompt you to choose a PyTorch version (CUDA 12.8, CUDA 11.8, or CPU-only).
-    ```bat
-    .\install.bat
-    ```
+2. **Run the start script** from the NarrateAI folder:
+    - **Windows**: double-click `start_windows.bat`. If SmartScreen stops it, press **More info** > **Run anyway**.
+    - **macOS**: right-click `start_macos.command` > **Open** the first time. Or run `xattr -dr com.apple.quarantine .` once in Terminal from the NarrateAI folder.
+    - **Linux**: run `bash start.sh`.
 
-3.  **Wait for the installation to complete.** The script will guide you through the PyTorch selection.
+3. **Wait for the first start to finish**. It installs [uv](https://docs.astral.sh/uv/), Python 3.12 and PyTorch for your graphics card, a few GB. Next starts take a few seconds.
+
+An older install made with Conda isn't used anymore, `conda env remove -n narrate` gets its space back.
 
 ## 📖 Usage
 
-1.  **Start the Application**:
-    Run the `start.bat` script. This will activate the Conda environment and launch the Gradio web UI.
-    ```bat
-    .\start.bat
-    ```
-    The application will automatically open in your default web browser.
-
-2.  **Configure Settings (Optional but Recommended for First Use)**:
-    *   Navigate to the **Settings** tab.
-    *   Select your desired **Language Code**, **Voice**, **Speed**, and **Device** (CPU/CUDA).
-    *   Click "Update Settings". The available voices will update based on the selected language.
-
-3.  **Generate Audiobook**:
-    *   Navigate to the **Audiobook Generator** tab.
-    *   Upload your document file (e.g., `.txt`, `.pdf`, `.epub`, `.docx`, `.html`).
-    *   The generation process will begin, showing progress updates.
-    *   Once completed, an audio player will appear with your generated audiobook, and the `.wav` file will be available in the `outputs/` directory (e.g., `outputs/your-book-title.wav`).
+1. Run the start script. NarrateAI opens in your browser.
+2. Pick the language, voice and speed in **Settings**.
+3. Drop a book in **Audiobook** and press **Make the audiobook**. It's saved in `outputs/`.
 
 ## 🔧 Configuration
 
-The primary application settings can be managed through the **Settings** tab in the UI. These settings are persisted in `config/config.json`.
+`config/config.json` has the defaults. What you change on the page is saved in `config/settings.json`, so updates never touch it.
 
-The `config/config.json` file stores:
-```json
-{
-    "settings": {
-        "kokoro_tts": {
-            "lang_code": "a", // Default language code
-            "voice": "af_heart", // Default voice
-            "speed": 1.0, // Default speed
-            "device": "cpu", // Default device ('cpu' or 'cuda')
-            "language_voices_map": { // Defines available voices for language codes
-                "a": ["af_heart", "af_bella", ...],
-                "b": ["bf_emma", "bf_isabella", ...],
-                // ... other language codes and their voices
-            }
-        }
-    }
-}
-```
-You can manually edit this file for advanced configuration, but changes made through the UI will override these defaults.
+NarrateAI picks PyTorch for your graphics card by itself. To pick it yourself, set `NARRATE_TORCH` to `cpu`, `cu126` or `cu132` before you run the start script.
 
-## 🔄 Updating the Application
+## 🔄 Updating
 
-To update NarrateAI-webui to the latest version:
-1.  Ensure you have `git` installed.
-2.  Run the `update.bat` script:
-    ```bat
-    .\update.bat
-    ```
-    This script will:
-    *   Fetch the latest changes from the repository.
-    *   Pull updates for your current branch.
-    *   Upgrade dependencies based on `requirements.txt`.
+Run `update_windows.bat`, `update_macos.command` or `bash update.sh`. It uses git if you cloned, or downloads the latest version if you didn't. Your audiobooks and settings are kept.
 
 ## 🤝 Contributing
 
@@ -147,7 +97,7 @@ This project is licensed under the **Apache License 2.0**. See the [LICENSE](LIC
 
 *   **Gradio**: For the easy-to-use Python library that helps build the web UI ([Gradio GitHub](https://github.com/gradio-app/gradio)).
 *   **Kokoro TTS**: The powerful text-to-speech engine used for audio generation ([hexgrad/Kokoro-82M on Hugging Face](https://huggingface.co/hexgrad/Kokoro-82M)).
-*   All the creators and maintainers of the various Python libraries used in this project (see `requirements.txt`).
+*   All the creators and maintainers of the various Python libraries used in this project (see `pyproject.toml`).
 
 ## 📬 Contact
 
