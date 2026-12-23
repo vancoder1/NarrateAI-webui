@@ -3,8 +3,9 @@
 NarrateAI turns your books into audiobooks with **Kokoro TTS**. It runs on your own PC, your books never leave it.
 
 <p>
-    <img width="49%" alt="A book opened in NarrateAI, with its cover, voice and chapters" src="docs/new_audiobook.png">
-    <img width="49%" alt="The library with a player" src="docs/library.png">
+    <img width="32%" alt="A book opened in NarrateAI, with its cover, voice and chapters" src="docs/new_audiobook.png">
+    <img width="32%" alt="The library with a player" src="docs/library.png">
+    <img width="32%" alt="Settings for the look of the page" src="docs/settings.png">
 </p>
 
 ## 🌟 Features
@@ -12,11 +13,12 @@ NarrateAI turns your books into audiobooks with **Kokoro TTS**. It runs on your 
 *   **📄 Your books**: EPUB, PDF, FB2, Kindle (MOBI and AZW3), DOCX, ODT, RTF, Markdown, TXT and HTML. The title, author, cover, language and chapters are found by themselves.
 *   **✂️ Only what you want to hear**: Pick the chapters. Contents, copyright pages and indexes are left out until you tick them. Page numbers, repeated headers, footnote marks, links and code aren't read.
 *   **📝 Your changes**: Look through the text and fix it first, and tell NarrateAI how to say names and words.
-*   **🗣️ 54 voices**: English, Spanish, French, Hindi, Italian, Japanese, Portuguese and Chinese. Hear any of them before you start.
-*   **🎵 Sounds like an audiobook**: Even volume, and pauses between paragraphs, scenes and chapters.
-*   **▶️ Listen right away**: The first minutes play while the rest is being made. The library remembers your place in every book.
+*   **🗣️ 54 voices**: English, Spanish, French, Hindi, Italian, Japanese, Portuguese and Chinese. Hear any of them before you start, or mix two into a new one.
+*   **🎵 Sounds like an audiobook**: Even volume, and pauses between paragraphs, scenes and chapters, as long as you like them.
+*   **▶️ Listen right away**: The first minutes play while the rest is being made. The library remembers your place in every book, and the player has a sleep timer.
 *   **⏸️ Stop any time**: Close the page and it goes on. Turn the PC off and **Carry on** later, only the last minute is made again.
-*   **📱 Files for any player**: One M4B with chapters and a cover, one MP3, or an MP3 for every chapter.
+*   **📱 Files for any player**: One M4B with chapters and a cover, one MP3, an MP3 for every chapter, Opus or FLAC.
+*   **🎨 Your settings**: Light, paper or dark, colours, letters and sizes, what to skip, the quality and names of the files, and more.
 
 ## 🖥️ System Requirements
 
@@ -49,9 +51,9 @@ You don't need Python, Conda, Git or FFmpeg. The start script installs what is m
 1. Run the start script. NarrateAI opens in your browser.
 2. Drop a book in **New audiobook**. Check the title, voice and chapters.
 3. Press **Make the audiobook**. It opens in **Library**, where you can listen while it's being made.
-4. The finished file is in `outputs/`. For another format, open the book in **Library** and press **Make this file**.
+4. The finished file is in `outputs/`, or the folder you pick in **Settings**. For another format, open the book in **Library** and press **Make this file**.
 
-Deleting a book in **Library** keeps its files in `outputs/`.
+Deleting a book in **Library** keeps its finished files.
 
 ### Names and words
 
@@ -59,7 +61,7 @@ Write one on a line under **How to say names and words**, like `Hermione = Her m
 
 ## 🔧 Configuration
 
-`config/config.json` has the defaults, like the length of the pauses. What you change on the page is saved in `config/settings.json`, so updates never touch it.
+Everything is in **Settings** on the page. What you change is saved in `config/settings.json`, so updates never touch it. The defaults are in `config/config.json`.
 
 NarrateAI picks PyTorch for your graphics card by itself. To pick it yourself, set `NARRATE_TORCH` to `cpu`, `cu126` or `cu132` before you run the start script.
 
