@@ -20,6 +20,8 @@ FORMATS = {
     'flac': 'One FLAC, the best sound',
 }
 CODECS = {'.m4b': ('mp4', 'aac'), '.mp3': ('mp3', 'libmp3lame'), '.opus': ('ogg', 'libopus'), '.flac': ('flac', 'flac')}
+# Opus sounds as good with half of it
+BIT_RATE_SHARES = {'libopus': 0.5}
 # There is no place for a picture in them
 NO_COVERS = ['ogg']
 
@@ -56,7 +58,7 @@ class _Writer:
             if len({chapter for chapter, _ in parts}) > 1:
                 out.set_chapters(self._chapter_marks(parts))
             stream = out.add_stream(codec, rate=SAMPLE_RATE, layout='mono')
-            stream.codec_context.bit_rate = self.quality
+            stream.codec_context.bit_rate = int(self.quality * BIT_RATE_SHARES.get(codec, 1))
             cover = self._cover_packet(out) if container not in NO_COVERS else None
             if cover:
                 out.mux(cover)
