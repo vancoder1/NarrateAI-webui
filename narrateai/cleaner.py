@@ -6,25 +6,27 @@ from narrateai.book import SCENE_BREAK
 
 LINK = re.compile(r'(https?://|www\.)[^\s()<>\[\]]+|[^\s()<>\[\]]+@[^\s()<>\[\]]+\.\w+')
 MARKDOWN_LINK = re.compile(r'!?\[([^\]\n]+)\]\([^)\n]*\)')
-NOTE_MARK = re.compile(r'\[\d{1,3}\]|[⁰¹²³⁴-⁹]+|(?<=\w)[†‡]')
+NOTE_MARK = re.compile(r'\[\d{1,3}\]|\[(?:Illustration|Ilustración|Image)[^\]]*\]|[⁰¹²³⁴-⁹]+|(?<=\w)[†‡]')
 INVISIBLE = re.compile('[\u00ad\u200b-\u200f\u2060\ufeff\x00-\x08\x0b\x0c\x0e-\x1f\ufffe]')
 LIGATURES = str.maketrans({'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', '\u00a0': ' ', '\u2028': '\n', '\u2029': '\n'})
 SCENE_LINE = re.compile(r'^[\s*#~•·⁂—–_=-]+$')
 PAGE_NUMBER = re.compile(r'^\W*(page\s+)?(\d{1,4}|(?=[ivxl])(x[lc]|l?x{0,3})(ix|iv|v?i{0,3}))(\s*(of|/)\s*\d+)?\W*$', re.IGNORECASE)
 NUMBER_WORDS = ('one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|'
-                'twenty|thirty|forty|fifty|the first|the second|the third|first|second|third|primera|segunda|tercera|première|deuxième')
+                'twenty|thirty|forty|fifty|the first|the second|the third|first|second|third|primera|segunda|tercera|primero|segundo|tercero|premier|première|deuxième|primo|secondo|terzo')
 # Needs a number or nothing after it, or "Part of me agreed" would start a chapter
 HEADING_LINE = re.compile(
     r'^((?i:chapter|part|book|appendix|capítulo|parte|libro|chapitre|partie|livre|capitolo|अध्याय|भाग)\s+'
     rf'(\d+|[IVXLC]+|(?i:{NUMBER_WORDS})([ -](?i:{NUMBER_WORDS}))?|[A-D])'
     r'|(?i:prologue|epilogue|introduction|foreword|preface|afterword|prólogo|epílogo|introducción|introdução|épilogue|prologo|epilogo|introduzione))'
-    r'([\s.:—–-]+[^\sa-zß-öø-ÿ].{0,70})?[.:]?$'
+    r'([\s.:—–-]+[^\sa-zß-öø-ÿ].{0,200})?[.:]?$'
     r'|^第[\d一二三四五六七八九十百千〇零]+[章回節节話话部卷巻].{0,40}$')
 SENTENCE_END = re.compile(r'[.!?…:。！？]["”’»)\]」』]*$')
 # How many lines at the top and bottom of a page can be a header
 EDGE_LINES = 2
 # The same line on this many pages is a header
 HEADER_PAGES = 3
+# A chapter's name can take a few lines, more than this is its text already
+TITLE_LINES = 3
 # Lines shorter than this were cut to fit a page, longer ones are whole paragraphs
 WRAPPED_WIDTH = 120
 
@@ -50,18 +52,34 @@ def join_lines(text: str) -> str:
         return text
     full = widths[int(len(widths) * 0.8)]
     paragraphs = ['']
-    for line, following in zip(lines, lines[1:] + ['']):
-        words = line.strip()
+    title_left = 0
+    for number, line in enumerate(lines):
+        words, following = line.strip(), ''.join(lines[number + 1:number + 2])
         if not words:
             paragraphs.append('')
             continue
+        if title_left and not HEADING_LINE.match(words):
+            paragraphs[-1] = _join(paragraphs[-1], words)
+            title_left -= 1
+            continue
         if HEADING_LINE.match(words):
-            paragraphs += [words, '']
+            paragraphs.append(words)
+            title_left = _lines_to_blank(lines[number + 1:])
+            if not title_left:
+                paragraphs.append('')
             continue
         paragraphs[-1] = _join(paragraphs[-1], words)
         if len(words) < full * 0.8 and (SENTENCE_END.search(words) or _starts_new(following)):
             paragraphs.append('')
     return '\n'.join(paragraph for paragraph in paragraphs if paragraph)
+
+def _lines_to_blank(lines: List[str]) -> int:
+    for number, line in enumerate(lines[:TITLE_LINES]):
+        if not line.strip():
+            return number
+        if HEADING_LINE.match(line.strip()):
+            return 0
+    return 0
 
 def _join(start: str, words: str) -> str:
     if start.endswith('-') and start[-2:-1].isalpha() and words[:1].islower():

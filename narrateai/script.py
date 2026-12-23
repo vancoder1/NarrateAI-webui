@@ -13,6 +13,10 @@ TITLE_LENGTH = 100
 SENTENCE = re.compile(r'.+?(?:[.!?…।]+["”’»)\]]*(?=\s)|[。！？]+["”’」』）)]*|$)\s*', re.DOTALL)
 SHORTENED = re.compile(r'(?:\b(?:Mr|Mrs|Ms|Dr|St|Prof|Sr|Jr|Capt|Col|Gen|Lt|Sgt|Rev|No|vs|cf|Sra|Mme|Mlle|Dott|[A-Z]))\.\s*$')
 CLAUSE = re.compile(r'.+?(?:[,;:—–，、；：]+\s*|$)', re.DOTALL)
+ROMAN_NUMBER = re.compile(r'\b((?i:chapter|part|book|act|volume|capítulo|parte|libro|chapitre|partie|livre|capitolo)\s+)([IVXLC]+)\b')
+ROMAN_DIGITS = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100}
+# Kokoro spells out words in capitals it doesn't know, and nearly all real short forms are under five letters
+CAPITALS = re.compile(r'\b(?=\w*[AEIOUY])[A-ZÀ-ÖØ-Þ]{5,}\b')
 # These don't put spaces between words
 UNSPACED = re.compile(r'[\u3040-\u30ff\u4e00-\u9fff]')
 
@@ -21,7 +25,7 @@ Piece = Tuple[str, float]
 Words = List[List[str]]
 
 def write_script(text: str, language: str, pauses: Dict[str, float], words: Words) -> List[List[Piece]]:
-    pieces = _split_text(say_it_like(text, words), PIECE_LENGTHS.get(language, PIECE_LENGTH), pauses)
+    pieces = _split_text(_readable(say_it_like(text, words)), PIECE_LENGTHS.get(language, PIECE_LENGTH), pauses)
     parts, length = [], 0
     for piece in pieces:
         if not parts or length + len(piece[0]) > PIECE_LENGTHS.get(language, PIECE_LENGTH) * PIECES_IN_PART:
@@ -30,6 +34,14 @@ def write_script(text: str, language: str, pauses: Dict[str, float], words: Word
         parts[-1].append(piece)
         length += len(piece[0])
     return parts
+
+def _readable(text: str) -> str:
+    text = ROMAN_NUMBER.sub(lambda found: f'{found.group(1)}{_roman_value(found.group(2))}', text)
+    return CAPITALS.sub(lambda found: found.group().capitalize(), text)
+
+def _roman_value(number: str) -> int:
+    values = [ROMAN_DIGITS[digit] for digit in number]
+    return sum(-value if value < following else value for value, following in zip(values, values[1:] + [0]))
 
 def say_it_like(text: str, words: Words) -> str:
     sounds = {word.strip(): sound.strip() for word, sound in words if word.strip() and sound.strip()}

@@ -17,7 +17,7 @@ from loguru import logger
 
 BLOCK_TAGS = ['p', 'div', 'li', 'tr', 'blockquote', 'section', 'article', 'figcaption', 'dt', 'dd', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 # Code out loud is noise, and notes break the sentence they hang on
-UNREAD_TAGS = ('pre, script, style, nav, [role=doc-noteref], [role=doc-footnote], [role=doc-endnotes], [role=doc-pagebreak], '
+UNREAD_TAGS = ('pre, script, style, nav, #pg-header, #pg-footer, [role=doc-noteref], [role=doc-footnote], [role=doc-endnotes], [role=doc-pagebreak], '
                r'[epub\:type~=noteref], [epub\:type~=footnote], [epub\:type~=endnotes], [epub\:type~=pagebreak]')
 # A list of headings with nothing under them is the contents page
 CONTENTS_HEADINGS = 3
@@ -93,7 +93,7 @@ def _split_at_headings(lines: List[str]) -> List[Chapter]:
 def _drop_empty_headings(chapters: List[Chapter]) -> List[Chapter]:
     kept, waiting = [], []
     for chapter in chapters:
-        if chapter.text.strip() == chapter.title:
+        if ' '.join(chapter.text.split()) == ' '.join(chapter.title.split()):
             waiting.append(chapter)
             continue
         # One or two are a part's name before its first chapter
@@ -135,8 +135,17 @@ def _split_at_pages(pages: List[List[str]], contents: List[Tuple[str, int]]) -> 
 
 def _title_line(lines: List[str], title: str) -> int:
     # Two chapters can share a page
-    wanted = re.sub(r'\W', '', title).lower()
-    return next((i for i, line in enumerate(lines) if wanted and re.sub(r'\W', '', line).lower() == wanted), 0)
+    wanted = _bare(title)
+    for number, line in enumerate(lines):
+        found = _bare(line)
+        # Long names go on in the next line
+        if found and (found == wanted or len(found) > 10 and wanted.startswith(found)):
+            return number
+    return 0
+
+def _bare(title: str) -> str:
+    # The contents say "Results", the page says "4.1 Results"
+    return re.sub(r'^[\d\W]+|\W', '', title).lower()
 
 def _read_epub(path: str) -> Book:
     source = epub.read_epub(path)
@@ -180,7 +189,7 @@ def _epub_pages(item: epub.EpubItem, titles: List[Tuple[str, str]]) -> List[Tupl
     title = titles[0][0] if titles else ''
     if not titles:
         heading = soup.find(['h1', 'h2'])
-        title = heading.get_text() if heading else ''
+        title = heading.get_text(' ') if heading else ''
     pages = [(title, first)] + [(titles[int(number)][0], text) for number, text in zip(rest[::2], rest[1::2])]
     return [(title, text) for title, text in pages if text.strip()]
 
@@ -228,10 +237,12 @@ def _read_html(path: str) -> Book:
     with open(path, 'rb') as f:
         soup = BeautifulSoup(f.read(), 'html.parser')
     title = soup.title.get_text() if soup.title else ''
-    for heading in soup.find_all(['h1', 'h2']):
-        heading.insert_before(CHAPTER_MARK.format(0))
+    headings = soup.find_all(['h1', 'h2'])
+    titles = [' '.join(heading.get_text(' ').split()) for heading in headings]
+    for number, heading in enumerate(headings):
+        heading.insert_before(CHAPTER_MARK.format(number))
     first, *rest = CHAPTER_MARKS.split(_html_text(soup))
-    chapters = [Chapter('', first)] + [Chapter(text.strip().split('\n')[0], text) for text in rest[1::2]]
+    chapters = [Chapter('', first)] + [Chapter(titles[int(number)], text) for number, text in zip(rest[::2], rest[1::2])]
     return Book(title, chapters=_drop_empty_headings(chapters))
 
 def _html_text(soup: BeautifulSoup) -> str:
