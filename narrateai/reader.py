@@ -1,35 +1,78 @@
+import io
 import os
-from typing import Callable, Dict
+import re
+from typing import Callable, Dict, List, Optional, Tuple
 
 import pypdfium2 as pdfium
 from bs4 import BeautifulSoup
 from docx import Document
 from ebooklib import epub
+from PIL import Image
 
+from narrateai.book import SCENE_BREAK, Book, Chapter, guess_language, is_small_print, is_worth_reading
+from narrateai.cleaner import HEADING_LINE, clean_text, drop_headers, join_lines
 from narrateai.errors import NarrateError
 
 from loguru import logger
 
-BLOCK_TAGS = ['p', 'div', 'li', 'tr', 'blockquote', 'section', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
+BLOCK_TAGS = ['p', 'div', 'li', 'tr', 'blockquote', 'section', 'article', 'figcaption', 'dt', 'dd', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
+# Code out loud is noise, and notes break the sentence they hang on
+UNREAD_TAGS = ('pre, script, style, nav, [role=doc-noteref], [role=doc-footnote], [role=doc-endnotes], [role=doc-pagebreak], '
+               r'[epub\:type~=noteref], [epub\:type~=footnote], [epub\:type~=endnotes], [epub\:type~=pagebreak]')
+# A list of headings with nothing under them is the contents page
+CONTENTS_HEADINGS = 3
+# Shorter pages, like a picture with its caption, belong to the chapter before
+SHORT_PAGE = 200
+CHAPTER_MARK = '\ue000{}\ue001'
+CHAPTER_MARKS = re.compile('\ue000(\\d+)\ue001')
+GUTENBERG_START = re.compile(r'\*\*\* ?START OF TH(?:E|IS) PROJECT GUTENBERG[^*]*\*\*\*')
+GUTENBERG_END = re.compile(r'\*\*\* ?END OF TH(?:E|IS) PROJECT GUTENBERG')
+COVER_SIZE = (1000, 1500)
 
-def read_book(path: str) -> str:
-    extension = os.path.splitext(path)[1].lower()
+def read_book(path: str) -> Book:
+    name, extension = os.path.splitext(os.path.basename(path))
+    extension = extension.lower()
     if extension not in READERS:
         raise NarrateError(f"Can't read {extension or 'this'} files, only {', '.join(READERS)}.")
     logger.info(f"Reading a {extension} book...")
     try:
-        text = READERS[extension](path)
+        book = READERS[extension](path)
     # Every library fails its own way on a damaged file
     except Exception as e:
         logger.error(f"Failed to read the book: {e}")
         raise NarrateError(f"This file can't be read, it may be damaged or locked: {e}")
-    if not text.strip():
+    book.title = ' '.join(book.title.split()) or name
+    book.chapters = _finish_chapters(book.chapters)
+    if not book.chapters:
         raise NarrateError('There is no text in this file. A scanned book is only pictures of pages.')
-    return text
+    book.language = guess_language('\n'.join(chapter.text for chapter in book.chapters), book.language)
+    return book
 
-def _read_txt(path: str) -> str:
+def _finish_chapters(chapters: List[Chapter]) -> List[Chapter]:
+    finished = []
+    for number, chapter in enumerate(chapters, 1):
+        text = clean_text(chapter.text)
+        title = ' '.join(clean_text(chapter.title).split())[:100] or _first_words(text) or f'Part {number}'
+        if text:
+            finished.append(Chapter(title, text, is_worth_reading(title) and not is_small_print(text)))
+    # Never a book with nothing ticked
+    if finished and not any(chapter.picked for chapter in finished):
+        for chapter in finished:
+            chapter.picked = True
+    return finished
+
+def _first_words(text: str) -> str:
+    line = text.split('\n')[0]
+    return line if len(line) <= 60 else line[:60].rsplit(' ', 1)[0] + '...'
+
+def _read_txt(path: str) -> Book:
     with open(path, 'rb') as f:
-        data = f.read()
+        text = _decode(f.read()).replace('\r\n', '\n').replace('\r', '\n')
+    # Project Gutenberg wraps every book in its license
+    text = GUTENBERG_START.split(GUTENBERG_END.split(text)[0])[-1]
+    return Book('', chapters=_split_at_headings(join_lines(text).split('\n')))
+
+def _decode(data: bytes) -> str:
     if data.startswith((b'\xff\xfe', b'\xfe\xff')):
         return data.decode('utf-16')
     try:
@@ -38,38 +81,179 @@ def _read_txt(path: str) -> str:
         # Older Windows programs save text files like this
         return data.decode('cp1252', errors='replace')
 
-def _read_pdf(path: str) -> str:
+def _split_at_headings(lines: List[str]) -> List[Chapter]:
+    chapters = [Chapter('', '')]
+    for line in lines:
+        if HEADING_LINE.match(line.strip()):
+            chapters.append(Chapter(line.strip(), line))
+        else:
+            chapters[-1].text += f'\n{line}'
+    return _drop_empty_headings(chapters)
+
+def _drop_empty_headings(chapters: List[Chapter]) -> List[Chapter]:
+    kept, waiting = [], []
+    for chapter in chapters:
+        if chapter.text.strip() == chapter.title:
+            waiting.append(chapter)
+            continue
+        # One or two are a part's name before its first chapter
+        if len(waiting) < CONTENTS_HEADINGS:
+            chapter.text = '\n'.join([heading.title for heading in waiting] + [chapter.text])
+        waiting = []
+        kept.append(chapter)
+    return kept
+
+def _read_pdf(path: str) -> Book:
     with pdfium.PdfDocument(path) as pdf:
-        pages = [page.get_textpage().get_text_range() for page in pdf]
-    return '\n'.join(pages).replace('\r\n', '\n')
+        pages = drop_headers([_page_lines(page) for page in pdf])
+        details = pdf.get_metadata_dict()
+        # Two levels are parts and chapters, below that it's every little section
+        contents = [(mark.get_title(), mark.get_dest().get_index()) for mark in pdf.get_toc(max_depth=2) if mark.get_dest()]
+        cover = _picture(pdf[0].render(scale=2).to_pil())
+    book = Book(details['Title'], details['Author'], cover=cover)
+    if len(contents) > 1:
+        book.chapters = _split_at_pages(pages, contents)
+    else:
+        book.chapters = _split_at_headings(join_lines('\n'.join(line for page in pages for line in page)).split('\n'))
+    return book
 
-def _read_epub(path: str) -> str:
-    book = epub.read_epub(path)
-    parts = []
+def _page_lines(page: pdfium.PdfPage) -> List[str]:
+    text = page.get_textpage().get_text_range().replace('\r\n', '\n')
+    # pdfium puts this mark where it joined a word cut at the end of a line
+    text = re.sub('\ufffe(?=[a-zß-öø-ÿ])', '', text).replace('\ufffe', '-')
+    return [line for line in text.split('\n') if line.strip()]
+
+def _split_at_pages(pages: List[List[str]], contents: List[Tuple[str, int]]) -> List[Chapter]:
+    starts = [(page, _title_line(pages[page], title), title) for title, page in contents if page is not None and page < len(pages)]
+    starts = sorted([(0, 0, '')] + starts, key=lambda start: start[:2])
+    chapters = []
+    for (page, line, title), (next_page, next_line, _) in zip(starts, starts[1:] + [(len(pages), 0, '')]):
+        lines = [text for number in range(page, min(next_page + 1, len(pages)))
+                 for text in pages[number][line if number == page else 0:next_line if number == next_page else None]]
+        chapters.append(Chapter(title, join_lines('\n'.join(lines))))
+    return chapters
+
+def _title_line(lines: List[str], title: str) -> int:
+    # Two chapters can share a page
+    wanted = re.sub(r'\W', '', title).lower()
+    return next((i for i, line in enumerate(lines) if wanted and re.sub(r'\W', '', line).lower() == wanted), 0)
+
+def _read_epub(path: str) -> Book:
+    source = epub.read_epub(path)
+    contents = _epub_contents(source.toc)
+    chapters: List[Chapter] = []
     # The spine is the reading order, the file list can be in any order
-    for item_id, _ in book.spine:
-        item = book.get_item_with_id(item_id)
-        if item is not None and not isinstance(item, epub.EpubNav):
-            parts.append(_html_text(item.get_content()))
-    return '\n'.join(parts)
+    for item_id, _ in source.spine:
+        item = source.get_item_with_id(item_id)
+        if item is None or isinstance(item, epub.EpubNav):
+            continue
+        pages = _epub_pages(item, contents.get(os.path.basename(item.file_name), []))
+        for title, text in pages:
+            # Long chapters come in several files, only the first is in the contents
+            is_more = not title and (contents or len(text) < SHORT_PAGE) and not is_small_print(text)
+            if is_more and chapters and not is_small_print(chapters[-1].text):
+                chapters[-1].text += f'\n{text}'
+            else:
+                chapters.append(Chapter(title, text))
+    return Book(_epub_detail(source, 'title'), _epub_detail(source, 'creator'), _epub_detail(source, 'language'), _epub_cover(source), chapters)
 
-def _read_docx(path: str) -> str:
-    return '\n'.join(paragraph.text for paragraph in Document(path).paragraphs)
+def _epub_contents(toc: list, depth: int = 0) -> Dict[str, List[Tuple[str, str]]]:
+    # File name to the titles in it, each with the spot on the page it starts at
+    contents: Dict[str, List[Tuple[str, str]]] = {}
+    for entry in toc:
+        link, children = entry if isinstance(entry, tuple) else (entry, [])
+        if link.href:
+            file, _, spot = link.href.partition('#')
+            contents.setdefault(os.path.basename(file), []).append((link.title or '', spot))
+        if depth == 0:
+            for file, titles in _epub_contents(children, depth + 1).items():
+                contents.setdefault(file, []).extend(titles)
+    return contents
 
-def _read_html(path: str) -> str:
+def _epub_pages(item: epub.EpubItem, titles: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    soup = BeautifulSoup(item.get_content(), 'html.parser')
+    for number, (_, spot) in enumerate(titles):
+        tag = soup.find(id=spot) if spot else None
+        if tag is not None and number > 0:
+            tag.insert_before(CHAPTER_MARK.format(number))
+    first, *rest = CHAPTER_MARKS.split(_html_text(soup))
+    title = titles[0][0] if titles else ''
+    if not titles:
+        heading = soup.find(['h1', 'h2'])
+        title = heading.get_text() if heading else ''
+    pages = [(title, first)] + [(titles[int(number)][0], text) for number, text in zip(rest[::2], rest[1::2])]
+    return [(title, text) for title, text in pages if text.strip()]
+
+def _epub_detail(source: epub.EpubBook, name: str) -> str:
+    found = source.get_metadata('DC', name)
+    return (found[0][0] or '').strip() if found else ''
+
+def _epub_cover(source: epub.EpubBook) -> Optional[bytes]:
+    named = [details.get('content') for _, details in source.get_metadata('OPF', 'cover')]
+    for item in source.get_items():
+        is_named = item.id in named or 'cover-image' in (getattr(item, 'properties', None) or [])
+        if isinstance(item, epub.EpubCover) or is_named and item.media_type.startswith('image/'):
+            return _open_picture(item.get_content())
+    return None
+
+def _open_picture(data: bytes) -> Optional[bytes]:
+    try:
+        return _picture(Image.open(io.BytesIO(data)))
+    # A book reads fine without its cover
+    except (OSError, ValueError, Image.DecompressionBombError) as e:
+        logger.error(f"Failed to read the cover: {e}")
+        return None
+
+def _picture(image: Image.Image) -> bytes:
+    image = image.convert('RGB')
+    image.thumbnail(COVER_SIZE)
+    data = io.BytesIO()
+    image.save(data, 'JPEG', quality=88)
+    return data.getvalue()
+
+def _read_docx(path: str) -> Book:
+    document = Document(path)
+    chapters = [Chapter('', '')]
+    for paragraph in document.paragraphs:
+        if paragraph.style.name in ('Heading 1', 'Title') and paragraph.text.strip():
+            chapters.append(Chapter(paragraph.text, paragraph.text))
+        else:
+            chapters[-1].text += f'\n{paragraph.text}'
+    if len(chapters) == 1:
+        chapters = _split_at_headings(chapters[0].text.split('\n'))
+    details = document.core_properties
+    return Book(details.title or '', details.author or '', chapters=_drop_empty_headings(chapters))
+
+def _read_html(path: str) -> Book:
     with open(path, 'rb') as f:
-        return _html_text(f.read())
+        soup = BeautifulSoup(f.read(), 'html.parser')
+    title = soup.title.get_text() if soup.title else ''
+    for heading in soup.find_all(['h1', 'h2']):
+        heading.insert_before(CHAPTER_MARK.format(0))
+    first, *rest = CHAPTER_MARKS.split(_html_text(soup))
+    chapters = [Chapter('', first)] + [Chapter(text.strip().split('\n')[0], text) for text in rest[1::2]]
+    return Book(title, chapters=_drop_empty_headings(chapters))
 
-def _html_text(html: bytes) -> str:
-    soup = BeautifulSoup(html, 'html.parser')
-    # Only blocks end a line, a bold word stays inside its sentence
-    for tag in soup.find_all(BLOCK_TAGS):
-        tag.append('\n')
-    for tag in soup.find_all('br'):
+def _html_text(soup: BeautifulSoup) -> str:
+    for tag in soup.select(UNREAD_TAGS):
+        tag.decompose()
+    for tag in soup.find_all('sup'):
+        if re.fullmatch(r'\W*\d*\W*', tag.get_text()):
+            tag.decompose()
+    page = soup.body or soup
+    # The file's own line breaks mean nothing, a bold word stays inside its sentence
+    for words in page.find_all(string=True):
+        words.replace_with(re.sub(r'\s+', ' ', words))
+    for tag in page.find_all('hr'):
+        tag.replace_with(f'\n{SCENE_BREAK}\n')
+    for tag in page.find_all('br'):
         tag.replace_with('\n')
-    return (soup.body or soup).get_text()
+    for tag in page.find_all(BLOCK_TAGS):
+        tag.insert_before('\n')
+        tag.append('\n')
+    return page.get_text()
 
-READERS: Dict[str, Callable[[str], str]] = {
+READERS: Dict[str, Callable[[str], Book]] = {
     '.epub': _read_epub,
     '.pdf': _read_pdf,
     '.docx': _read_docx,
